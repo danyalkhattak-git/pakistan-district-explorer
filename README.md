@@ -1,0 +1,58 @@
+# Women and work in Pakistan: district and trend dashboards
+
+Two linked dashboards built from the Pakistan Bureau of Statistics **Labour Force Survey (LFS)**.
+
+**Districts, 2020-21:** https://danyalkhattak-git.github.io/pakistan-district-explorer/
+**Trends, 2001-02 to 2024-25:** https://danyalkhattak-git.github.io/pakistan-district-explorer/trends.html
+
+![District dashboard](screenshot_districts.png)
+
+## Districts, 2020-21
+
+Women's employment, unpaid farm work, public-sector jobs and education across **131 districts**, from LFS 2020-21 (the first LFS round representative at district level).
+
+- Choose an indicator and a province; click any district on the map, a chart or the table for its profile.
+- Panels: district map; district profile against its province and Pakistan; all districts ranked; spread within provinces (box plots); any two indicators against each other, coloured by province; women and men by province (barbell); type of work; employment by age; sortable table with CSV download.
+
+## Trends, 2001-02 to 2024-25
+
+Nineteen charts on participation, change across time, type of work, the public sector and pay, from 13 pooled and harmonised LFS rounds: line, dumbbell, grouped bars, heatmap, small multiples of women and men, a "then and now" scatter against a 45-degree line, diverging bars, 100% stacked area, waffle, area, 100% stacked bars, back-to-back bars, confidence ribbon, box plots, grouped columns, forest plot and waterfall.
+
+![Trends dashboard](screenshot_trends.png)
+
+## Method
+
+- Estimates are weighted with the LFS survey weights.
+- Employment rate: employed people as a share of the population aged 15-64. Unpaid farm family work: contributing family workers in agriculture. Public sector: federal, provincial and local government and public enterprises.
+- District values with fewer than 50 sample cases in the denominator are suppressed.
+- Adjusted pay gaps and public-sector premiums come from weighted regressions of log monthly earnings on sex or sector, education, age, urban/rural and province, with standard errors clustered by primary sampling unit; the decomposition is a pooled Oaxaca-Blinder decomposition.
+- 2024-25 earnings are left out of the pay charts pending checks: reported values in that round are heavily rounded and the gender gap shifts abruptly.
+- District boundaries are for illustration only; Islamabad is grouped with Punjab, as in the boundary file.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `index.html` | District dashboard (data embedded) |
+| `trends.html` | Trends dashboard (charts embedded) |
+| `lfs2021_districts.csv` | District table, LFS 2020-21: weighted sums and sample counts |
+| `lfs_trends.csv` | Indicators by round, province, urban/rural and sex, 2001-02 to 2024-25 |
+| `districts.topojson` | District boundaries |
+| `build_district_data.py` | LFS 2020-21 microdata → `lfs2021_districts.csv` |
+| `build_site.py` | `lfs2021_districts.csv` and boundaries → data embedded in `index.html` |
+| `build_trends.py` | `lfs_trends.csv` → `trends.html` |
+
+## Rebuild
+
+```bash
+pip install pandas numpy plotly
+python build_district_data.py path/to/LFS2020-21.dta
+python build_site.py
+python build_trends.py
+```
+
+The LFS microdata are not included; they are available from the Pakistan Bureau of Statistics. `lfs_trends.csv` is produced from the pooled, harmonised microdata (13 rounds) by a separate pipeline.
+
+## Author
+
+Danyal Khattak. Data: Pakistan Bureau of Statistics, Labour Force Survey 2001-02 to 2024-25.
