@@ -97,6 +97,8 @@ select#ind { min-width:330px; }
        white-space:nowrap; }
 .g-x.up::before { content:"\25B2\00A0"; color:#2370cd; font-size:9px; } .g-x.dn::before { content:"\25BC\00A0"; color:#ec4647; font-size:9px; }
 .g-x.rng { background:none; font-weight:400; font-size:12px; color:var(--ink2); padding:0; }
+.lm-ctl { display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:600; margin-top:10px; }
+.lm-ctl .seg button { padding:5px 10px; font-size:13.5px; }
 .sechead { margin:14px 0 -4px; } .sechead h2 { font-size:22px; font-weight:600; margin:0; } .sechead .sub { font-size:14px; color:var(--ink2); margin-top:3px; }
 table.t { width:100%; border-collapse:collapse; font-size:13.5px; }
 table.t th { text-align:right; font-weight:600; padding:7px 8px; border-bottom:2px solid var(--line); cursor:pointer; white-space:nowrap;
@@ -171,8 +173,8 @@ footer { max-width:1500px; margin:0 auto; padding:6px 28px 26px; font-size:13px;
       <div id="par_fig"></div>
     </div>
     <div class="card">
-      <div class="ct">Women and men, by province</div>
-      <div class="cs">Employment rate, literacy and degree holding among people aged 15-64</div>
+      <div class="ct">How close women are to men: gender parity by province</div>
+      <div class="cs" id="bar_s"></div>
       <div id="bar"></div>
     </div>
     <div class="card wide">
@@ -187,9 +189,11 @@ footer { max-width:1500px; margin:0 auto; padding:6px 28px 26px; font-size:13px;
       <div class="scrollx"><div id="life"></div></div>
     </div>
     <div class="card">
-      <div class="ct">Women's employment rate by age</div>
-      <div class="cs" id="age_s"></div>
-      <div id="age"></div>
+      <div class="ch"><div><div class="ct" id="lmap_t"></div><div class="cs" id="lmap_s"></div></div>
+        <div class="pick"><select id="lmind"><option value="mar_f">Ever married</option><option value="emp_f">Employed</option>
+        <option value="lit_f">Literate</option><option value="deg_f">Has a degree</option></select></div></div>
+      <div class="lm-ctl">Age group <div class="seg" id="lmage"></div></div>
+      <div id="lmap"></div>
     </div>
     <div class="card">
       <div class="ch"><div><div class="ct">Younger and older women, by district</div><div class="cs" id="gen_s"></div></div>
@@ -335,11 +339,13 @@ function placeLabels(gd, ks) {
   ks.forEach(k => {
     const a = L.annotations[k], tb = textBox(k);
     if (!a || !tb) return;
-    const w = tb[2] - tb[0], h = tb[3] - tb[1], px = P(L.xaxis, a.x), py = P(L.yaxis, a.y);
+    const axOf = (ref, c) => L[c + "axis" + (ref && ref.startsWith(c) ? ref.slice(1).split(" ")[0] : "")];
+    const XA = axOf(a.xref, "x"), YA = axOf(a.yref, "y");             // a label stays inside its own panel
+    const w = tb[2] - tb[0], h = tb[3] - tb[1], px = P(XA, a.x), py = P(YA, a.y);
     let best = null;
     cands.forEach(([ax, ay]) => {
       const b = [px + ax - w / 2, py + ay - h / 2, px + ax + w / 2, py + ay + h / 2];
-      if (b[0] < S.l + 2 || b[2] > S.l + S.w - 2 || b[1] < S.t + 2 || b[3] > S.t + S.h - 2) return;
+      if (b[0] < XA._offset + 2 || b[2] > XA._offset + XA._length - 2 || b[1] < YA._offset + 2 || b[3] > YA._offset + YA._length - 2) return;
       const score = marks.filter(o => hit(b, o, 2)).length + 40 * taken.filter(o => hit(b, o, 5)).length + Math.hypot(ax, ay) / 1000;
       if (!best || score < best[0]) best = [score, ax, ay, b];
     });
@@ -359,7 +365,7 @@ function plot(id, fig, cfg) {
 // ---------------------------------------------------------------------------
 // state
 // ---------------------------------------------------------------------------
-const state = {ind: "epr_f", prov: null, focus: null, sx: "deg_f", sy: "epr_f", par: "epr", gen: "lit", sort: ["epr_f", -1]};
+const state = {ind: "epr_f", prov: null, focus: null, sx: "deg_f", sy: "epr_f", par: "epr", gen: "lit", lmi: "mar_f", lma: 0, sort: ["epr_f", -1]};
 const inProv = i => !state.prov || D[i].province === state.prov;
 const label = k => k === "deg_m" ? "Men 15-64 with a degree (%)" : k === "lit_m" ? "Literate men, 15-64 (%)" : IND[k][0];
 const short = k => k === "deg_m" ? "Men with a degree" : k === "lit_m" ? "Literate men" : IND[k][1];
@@ -411,26 +417,46 @@ function seqColor(t) {
   return SEQ[SEQ.length - 1][1];
 }
 function skyFig() {
-  const k = state.ind, rows = IDX.filter(i => ok(val(i, k))).sort((a, b) => val(b, k) - val(a, k));
-  const nat = NAT[k], lo = val(rows[rows.length - 1], k), hi = val(rows[0], k);
-  const col = rows.map(i => D[i].district === state.focus ? INK : inProv(i) ? seqColor((val(i, k) - lo) / (hi - lo || 1)) : "#E4E9F1");
-  const data = [{type: "bar", showlegend: false, x: rows.map(i => D[i].name), y: rows.map(i => val(i, k)), marker: {color: col},
-    customdata: rows.map((i, r) => [D[i].district, D[i].province, r + 1]),
-    hovertemplate: "<b>%{x}</b><br>%{customdata[1]}<br>%{y:.1f}" + unit(k) + " · rank %{customdata[2]}<extra></extra>"}];
-  const ann = [], skyPlace = [];
-  const lab = (i, txt) => { skyPlace.push(ann.length); ann.push({x: D[i].name, y: val(i, k), text: txt, showarrow: true, arrowhead: 0, arrowcolor: INK,
-    ax: 0, ay: -28, standoff: 2, font: {size: 12.5, color: INK}, bgcolor: "rgba(255,255,255,0.9)"}); };
-  lab(rows[0], `${esc(D[rows[0]].name)} ${fmt(val(rows[0], k))}`);
-  lab(rows[rows.length - 1], `${esc(D[rows[rows.length - 1]].name)} ${fmt(val(rows[rows.length - 1], k))}`);
-  if (state.focus && ok(val(BYID[state.focus], k)) && ![rows[0], rows[rows.length - 1]].includes(BYID[state.focus]))
-    { var skyFocus = ann.length;
-      ann.push({x: D[BYID[state.focus]].name, y: val(BYID[state.focus], k), text: `<b>${esc(D[BYID[state.focus]].name)} ${fmt(val(BYID[state.focus], k))}</b>`,
-              showarrow: true, arrowhead: 0, arrowcolor: INK, ax: 0, ay: -60, standoff: 2, font: {size: 13, color: INK}, bgcolor: "#fff", bordercolor: INK, borderpad: 3}); }
-  const layout = base(300, {l: 50, b: 34, t: 40}, {bargap: 0.16, annotations: ann,
-    shapes: [{type: "line", xref: "paper", x0: 0, x1: 1, y0: nat, y1: nat, line: {color: INK, width: 1.4, dash: "dot"}}]});
-  layout.xaxis = axis({showticklabels: false, title: atitle("Districts, highest to lowest (hover for names)"), categoryorder: "array", categoryarray: rows.map(i => D[i].name)});
-  layout.yaxis = axis({ticksuffix: unit(k) === "%" ? "%" : "", range: [0, val(rows[0], k) * 1.22]});
-  layout._place = (typeof skyFocus !== "undefined" ? [skyFocus] : []).concat(skyPlace);
+  // every district, ranked within its province: four panels side by side, each in the province's colour
+  const k = state.ind, nat = NAT[k];
+  const groups = PROVS.map(p => [p, PROVROWS[p].filter(i => ok(val(i, k))).sort((a, b) => val(b, k) - val(a, k))]).filter(g => g[1].length);
+  const total = groups.reduce((a, g) => a + g[1].length, 0), gap = 0.022, usable = 1 - gap * (groups.length - 1);
+  const raw = groups.map(g => Math.max(g[1].length / total, 0.15)), rsum = raw.reduce((a, b) => a + b, 0);
+  const top = Math.max(...groups.map(g => val(g[1][0], k)), nat), data = [], ann = [], place = [], shapes = [];
+  const layout = base(340, {l: 50, r: 10, t: 56, b: 40}, {bargap: 0.18, hovermode: "closest"});
+  let x0 = 0;
+  groups.forEach(([p, rows], j) => {
+    const xa = j ? "x" + (j + 1) : "x", w = usable * raw[j] / rsum, on = !state.prov || state.prov === p, c = PCOL[p];
+    const isF = i => D[i].district === state.focus;
+    data.push({type: "bar", showlegend: false, x: rows.map(i => D[i].name), y: rows.map(i => val(i, k)), xaxis: xa, yaxis: "y",
+               marker: {color: rows.map(i => isF(i) ? INK : on ? c : rgba(c, 0.2)),
+                        line: {color: rows.map(i => isF(i) ? INK : on ? darker(c, 0.7) : rgba(c, 0.25)), width: 0.6}, cornerradius: 2},
+               customdata: rows.map((i, r) => [D[i].district, r + 1, rows.length]),
+               hovertemplate: `<b>%{x}</b><br>${esc(p)}: %{y:.1f}${unit(k)}<br>rank %{customdata[1]} of %{customdata[2]} in the province<extra></extra>`});
+    const pv = agg(PROVROWS[p], k);
+    shapes.push({type: "line", xref: xa + " domain", yref: "y", x0: 0, x1: 1, y0: pv, y1: pv, line: {color: darker(c, 0.6), width: 1.6, dash: "dash"}});
+    layout[j ? "xaxis" + (j + 1) : "xaxis"] = axis({domain: [x0, x0 + w], anchor: "y", showticklabels: false, showgrid: false,
+                                                    categoryorder: "array", categoryarray: rows.map(i => D[i].name),
+                                                    range: [-0.6, rows.length - 0.4]});   // fixed, so labels cannot widen it
+    ann.push({text: `<b>${esc(PSHORT[p])}</b><br>average ${vtxt(pv, k)}`, x: x0, xref: "paper", xanchor: "left", y: 1, align: "left",
+              yref: "paper", yanchor: "bottom", yshift: 6, showarrow: false, font: {size: 13, color: INK}});
+    place.push(ann.length);
+    ann.push({x: D[rows[0]].name, y: val(rows[0], k), xref: xa, yref: "y", text: `${esc(D[rows[0]].name)} ${fmt(val(rows[0], k))}`, showarrow: true,
+              arrowhead: 0, arrowcolor: INK, ax: 30, ay: -22, standoff: 2, font: {size: 12, color: INK}, bgcolor: "rgba(255,255,255,0.9)"});
+    if (state.focus && rows.includes(BYID[state.focus]) && rows[0] !== BYID[state.focus]) {
+      const i = BYID[state.focus];
+      place.unshift(ann.length);
+      ann.push({x: D[i].name, y: val(i, k), xref: xa, yref: "y", text: `<b>${esc(D[i].name)} ${fmt(val(i, k))}</b>`, showarrow: true, arrowhead: 0,
+                arrowcolor: INK, ax: 0, ay: -50, standoff: 2, font: {size: 13, color: INK}, bgcolor: "#fff", bordercolor: INK, borderpad: 3});
+    }
+    x0 += w + gap;
+  });
+  shapes.push({type: "line", xref: "paper", x0: 0, x1: 1, y0: nat, y1: nat, line: {color: INK, width: 1.4, dash: "dot"}});
+  layout.shapes = shapes;
+  layout.annotations = ann.concat([{text: "Districts ranked within each province, highest to lowest (hover for names)", x: 0.5, xref: "paper",
+    y: 0, yref: "paper", yanchor: "top", yshift: -10, showarrow: false, font: {size: 13.5, color: INK}}]);
+  layout.yaxis = axis({ticksuffix: unit(k) === "%" ? "%" : "", range: [Math.min(0, ...groups.flatMap(g => g[1].map(i => val(i, k)))), top * 1.22]});
+  layout._place = place;
   return {data, layout};
 }
 
@@ -509,28 +535,43 @@ function scatterFig() {
 }
 
 function barbellFig() {
-  const rows = [["Pakistan", IDX]].concat(PROVS.map(p => [PSHORT[p], PROVROWS[p]]));
-  if (state.focus) rows.unshift([D[BYID[state.focus]].name, [BYID[state.focus]]]);
+  // gender parity index: women's rate divided by men's rate (1 = parity) for Pakistan, the provinces and the chosen district
+  const rows = [["Pakistan", IDX, INK]].concat(PROVS.map(p => [PSHORT[p], PROVROWS[p], PCOL[p]]));
+  if (state.focus) { const i = BYID[state.focus]; rows.unshift([D[i].name, [i], PCOL[D[i].province]]); }
   const cats = rows.map(r => r[0]);
   const panels = [["Employed", "epr_f", "epr_m"], ["Literate", "lit_f", "lit_m"], ["Has a degree", "deg_f", "deg_m"]];
-  const dom = [[0, 0.28], [0.36, 0.64], [0.72, 1]];
-  const data = [], ann = [], layout = base(150 + 44 * cats.length, {l: 100, r: 18, t: 34, b: 80}, {showlegend: true,
-    legend: {orientation: "h", x: 0.5, xanchor: "center", y: 0.01, yanchor: "bottom", yref: "container", font: {size: 13, color: INK}}});
+  const dom = [[0, 0.29], [0.355, 0.645], [0.71, 1]];
+  const get = (r, key) => r[1].length === 1 ? D[r[1][0]][key] : agg(r[1], key);
+  const data = [], ann = [], shapes = [], gpi = {};
+  const layout = base(120 + 46 * cats.length, {l: 104, r: 16, t: 34, b: 44}, {showlegend: false, hovermode: "closest"});
   panels.forEach(([title, kf, km], j) => {
     const xa = j ? "x" + (j + 1) : "x";
-    const f = rows.map(r => r[1].length === 1 ? D[r[1][0]][kf] : agg(r[1], kf)), m = rows.map(r => r[1].length === 1 ? D[r[1][0]][km] : agg(r[1], km));
-    const lx = [], ly = [];
-    cats.forEach((c, i) => { if (ok(f[i]) && ok(m[i])) { lx.push(f[i], m[i], null); ly.push(c, c, null); } });
-    data.push({type: "scatter", mode: "lines", x: lx, y: ly, xaxis: xa, yaxis: "y", line: {color: "#9FB0C8", width: 3.5}, hoverinfo: "skip", showlegend: false});
-    data.push({type: "scatter", mode: "markers", name: "Women", x: f, y: cats, xaxis: xa, yaxis: "y", showlegend: j === 0,
-               marker: {size: 13, color: WOMEN, line: {color: darker(WOMEN, 0.55), width: 1.5}}, hovertemplate: "%{y}, women: %{x:.1f}%<extra></extra>"});
-    data.push({type: "scatter", mode: "markers", name: "Men", x: m, y: cats, xaxis: xa, yaxis: "y", showlegend: j === 0,
-               marker: {size: 13, color: MEN, line: {color: darker(MEN, 0.55), width: 1.5}}, hovertemplate: "%{y}, men: %{x:.1f}%<extra></extra>"});
-    layout["xaxis" + (j ? j + 1 : "")] = axis({domain: dom[j], anchor: "y", ticksuffix: "%", rangemode: "tozero", nticks: 4});
+    const f = rows.map(r => get(r, kf)), m = rows.map(r => get(r, km)), g = f.map((v, i) => ok(v) && ok(m[i]) && m[i] > 0 ? v / m[i] : NaN);
+    gpi[title] = g;
+    const hi = Math.max(1.25, ...g.filter(ok).map(x => x * 1.12));
+    rows.forEach((r, i) => {
+      if (!ok(g[i])) return;
+      const c = r[2];
+      data.push({type: "scatter", mode: "lines", x: [1, g[i]], y: [r[0], r[0]], xaxis: xa, yaxis: "y", line: {color: rgba(c, 0.45), width: 5}, hoverinfo: "skip"});
+      data.push({type: "scatter", mode: "markers", x: [g[i]], y: [r[0]], xaxis: xa, yaxis: "y",
+                 marker: {size: 14, color: c, line: {color: c === INK ? "#061a33" : darker(c, 0.55), width: 1.5}},
+                 customdata: [[f[i], m[i]]],
+                 hovertemplate: `<b>${esc(r[0])}</b> · ${title}<br>Women %{customdata[0]:.1f}% · men %{customdata[1]:.1f}%<br>Parity index %{x:.2f}<extra></extra>`});
+      ann.push({x: g[i], y: r[0], xref: xa, yref: "y", text: g[i].toFixed(2), showarrow: false, yanchor: "bottom", yshift: 8,
+                font: {size: 12, color: INK}, bgcolor: "rgba(255,255,255,0.9)", borderpad: 1});
+    });
+    shapes.push({type: "line", xref: xa, yref: "paper", x0: 1, x1: 1, y0: 0, y1: 1, line: {color: INK, width: 1.4, dash: "dash"}});
+    layout["xaxis" + (j ? j + 1 : "")] = axis({domain: dom[j], anchor: "y", range: [0, hi], tickvals: [0, 0.5, 1].concat(hi > 1.6 ? [1.5] : []),
+                                              ticktext: ["0", "0.5", "1 = parity"].concat(hi > 1.6 ? ["1.5"] : []), showgrid: true});
     ann.push({x: (dom[j][0] + dom[j][1]) / 2, xref: "paper", y: 1.02, yref: "paper", yanchor: "bottom", text: title, showarrow: false, font: {size: 14, color: INK}});
   });
   layout.yaxis = axis({categoryorder: "array", categoryarray: cats.slice().reverse(), showgrid: false, tickfont: {size: 13.5, color: INK}});
-  layout.annotations = ann;
+  layout.annotations = ann; layout.shapes = shapes;
+  const e = gpi.Employed, pi = cats.indexOf("Pakistan");
+  const pr = PROVS.map(p => [PSHORT[p], e[cats.indexOf(PSHORT[p])]]).filter(x => ok(x[1])).sort((a, b) => a[1] - b[1]);
+  $("bar_s").textContent = `Women's rate divided by men's rate, people aged 15-64; 1 means parity. In Pakistan, women's employment rate is ` +
+    `${(100 * e[pi]).toFixed(0)}% of men's (from ${(100 * pr[0][1]).toFixed(0)}% in ${pr[0][0]} to ${(100 * pr[pr.length - 1][1]).toFixed(0)}% in ` +
+    `${pr[pr.length - 1][0]}); for literacy it is ${(100 * gpi.Literate[pi]).toFixed(0)}%.`;
   return {data, layout};
 }
 
@@ -591,32 +632,6 @@ function jobsFig() {
   return {data, layout};
 }
 
-function ageFig() {
-  const prof = rows => AGES.map((_, a) => ratio(rows, `f_age${a}_emp`, `f_age${a}`));
-  const data = [];
-  PROVS.forEach(p => {
-    const a = (!state.prov || state.prov === p) && !state.focus ? 1 : 0.35;
-    data.push({type: "scatter", mode: "lines+markers", name: PSHORT[p], x: AGES, y: prof(PROVROWS[p]), line: {color: rgba(PCOL[p], a), width: 2.4},
-               marker: {size: 8, color: rgba(PCOL[p], a), symbol: PSYM[p], line: {color: rgba(darker(PCOL[p], 0.5), a), width: 1.2}},
-               hovertemplate: PSHORT[p] + ", %{x}: %{y:.1f}%<extra></extra>"});
-  });
-  data.push({type: "scatter", mode: "lines+markers", name: "Pakistan", x: AGES, y: prof(IDX), line: {color: INK, width: 2, dash: "dot"},
-             marker: {size: 7, color: INK, line: {color: "#061a33", width: 1}}, hovertemplate: "Pakistan, %{x}: %{y:.1f}%<extra></extra>"});
-  if (state.focus) {
-    const i = BYID[state.focus], c = PCOL[D[i].province];
-    data.push({type: "scatter", mode: "lines+markers", name: D[i].name, x: AGES, y: prof([i]), line: {color: INK, width: 3.4},
-               marker: {size: 10, color: c, line: {color: "#061a33", width: 1.6}}, hovertemplate: esc(D[i].name) + ", %{x}: %{y:.1f}%<extra></extra>"});
-  }
-  const layout = base(360, {l: 56, b: 44, r: 10, t: 50}, {showlegend: true, legend: {orientation: "h", xref: "container", yref: "container", x: 0, y: 0.995,
-    yanchor: "top", font: {size: 13, color: INK}}});
-  layout.xaxis = axis({title: atitle("Age group"), showgrid: false});
-  layout.yaxis = axis({title: atitle("Women employed (%)"), ticksuffix: "%", rangemode: "tozero"});
-  const pk = prof(IDX), peak = pk.indexOf(Math.max(...pk));
-  $("age_s").textContent = `Nationally, women's employment peaks at ${AGES[peak]} (${pk[peak].toFixed(0)}%) and stays below a third at every age` +
-    (state.focus ? ` · thick line: ${D[BYID[state.focus]].name}` : "");
-  return {data, layout};
-}
-
 function glanceBlock() {
   // one row per indicator: every district as a faint dot (0-100% scale), Pakistan as a dark tick, the chosen district as a ringed dot
   const f = state.focus ? BYID[state.focus] : null, pos = v => Math.max(0, Math.min(100, v)).toFixed(2) + "%";
@@ -652,22 +667,32 @@ const A10 = DATA.meta.age10, LCAGG = DATA.meta.lc;
 const LCP = [["emp_f", "Women employed"], ["lit_f", "Literate women"], ["deg_f", "Women with a degree"], ["mar_f", "Women ever married"]];
 const lcv = (i, key) => A10.map((_, k) => D[i][`lc_${key}${k}`]);
 const niceMax = v => v > 60 ? 100 : Math.ceil(v / 10) * 10;
+const qtile = (arr, q) => { const a = arr.filter(ok).sort((x, y) => x - y); if (!a.length) return NaN;
+  const t = (a.length - 1) * q, lo = Math.floor(t), hi = Math.ceil(t); return a[lo] + (a[hi] - a[lo]) * (t - lo); };
 function lifeFig() {
+  // province lines, Pakistan and the chosen district; the band is the middle half of districts at each age
   const f = state.focus ? BYID[state.focus] : null, n = LCP.length, gap = 0.055, w = (1 - gap * (n - 1)) / n;
+  const pool = IDX.filter(inProv), where = state.prov ? ` in ${PSHORT[state.prov]}` : "";
   const data = [], ann = [];
-  const layout = base(420, {l: 50, r: 14, t: 74, b: 48}, {hovermode: "closest", showlegend: true,
+  const layout = base(430, {l: 50, r: 14, t: 74, b: 48}, {hovermode: "closest", showlegend: true,
     legend: {orientation: "h", xref: "container", yref: "container", x: 0, y: 0.995, yanchor: "top", font: {size: 13, color: INK}, itemclick: false, itemdoubleclick: false}});
   LCP.forEach(([key, title], j) => {
     const xa = j ? "x" + (j + 1) : "x", ya = j ? "y" + (j + 1) : "y";
-    let hi = 0;
+    const col = k => pool.map(i => D[i][`lc_${key}${k}`]);
+    const q25 = A10.map((_, k) => qtile(col(k), 0.25)), q75 = A10.map((_, k) => qtile(col(k), 0.75));
+    data.push({type: "scatter", mode: "lines", x: A10, y: q25, xaxis: xa, yaxis: ya, line: {width: 0, color: "rgba(0,0,0,0)"}, hoverinfo: "skip",
+               showlegend: false, legendgroup: "band"});
+    data.push({type: "scatter", mode: "lines", x: A10, y: q75, xaxis: xa, yaxis: ya, fill: "tonexty", fillcolor: "rgba(20,50,92,0.10)",
+               line: {width: 0, color: "rgba(0,0,0,0)"}, name: `Middle half of districts${where}`, legendgroup: "band", showlegend: j === 0,
+               customdata: q25, hovertemplate: `Middle half of districts${where}, %{x}: %{customdata:.0f}-%{y:.0f}%<extra></extra>`});
+    let hi = Math.max(0, ...q75.filter(ok));
     PROVS.forEach(p => {
-      if (state.prov && state.prov !== p) return;
-      const xs = [], ys = [], ids = [], nm = [];
-      PROVROWS[p].forEach(i => { lcv(i, key).forEach((y, k) => { xs.push(A10[k]); ys.push(y); ids.push(D[i].district); nm.push(D[i].name); if (ok(y)) hi = Math.max(hi, y); });
-                                 xs.push(null); ys.push(null); ids.push(null); nm.push(null); });
-      data.push({type: "scatter", mode: "lines", x: xs, y: ys, customdata: ids, text: nm, xaxis: xa, yaxis: ya, name: `${PSHORT[p]} districts`,
-                 legendgroup: p, showlegend: j === 0, line: {color: rgba(PCOL[p], 0.26), width: 1.2},
-                 hovertemplate: "<b>%{text}</b><br>%{x}: %{y:.0f}%<extra></extra>"});
+      const y = LCAGG[p][key], on = !state.prov || state.prov === p;
+      hi = Math.max(hi, ...y.filter(ok));
+      data.push({type: "scatter", mode: "lines+markers", x: A10, y, xaxis: xa, yaxis: ya, name: PSHORT[p], legendgroup: p, showlegend: j === 0,
+                 opacity: on ? 1 : 0.25, line: {color: PCOL[p], width: 2.2},
+                 marker: {size: 6.5, color: PCOL[p], line: {color: darker(PCOL[p], 0.5), width: 1}},
+                 hovertemplate: `${PSHORT[p]}, %{x}: %{y:.1f}%<extra></extra>`});
     });
     const pk = LCAGG.Pakistan[key];
     data.push({type: "scatter", mode: "lines+markers", x: A10, y: pk, xaxis: xa, yaxis: ya, name: "Pakistan", legendgroup: "pk", showlegend: j === 0,
@@ -675,29 +700,67 @@ function lifeFig() {
                hovertemplate: "Pakistan, %{x}: %{y:.1f}%<extra></extra>"});
     if (f !== null) {
       const c = PCOL[D[f].province], y = lcv(f, key);
+      hi = Math.max(hi, ...y.filter(ok));
       data.push({type: "scatter", mode: "lines+markers", x: A10, y, xaxis: xa, yaxis: ya, name: D[f].name, legendgroup: "me", showlegend: j === 0,
-                 line: {color: c, width: 3.4}, marker: {size: 10, color: c, line: {color: "#061a33", width: 1.6}},
+                 line: {color: INK, width: 3.6}, marker: {size: 11, color: c, line: {color: "#061a33", width: 1.8}},
                  hovertemplate: esc(D[f].name) + ", %{x}: %{y:.1f}%<extra></extra>"});
     }
     const x0 = j * (w + gap);
     layout[j ? "xaxis" + (j + 1) : "xaxis"] = axis({domain: [x0, x0 + w], anchor: ya, showgrid: false, tickfont: {size: 12, color: INK},
       title: j === 0 ? atitle("Age group") : undefined});
-    layout[j ? "yaxis" + (j + 1) : "yaxis"] = axis({anchor: xa, range: [0, niceMax(Math.max(hi, ...pk) * 1.04)], ticksuffix: "%", nticks: 6});
+    layout[j ? "yaxis" + (j + 1) : "yaxis"] = axis({anchor: xa, range: [0, niceMax(hi * 1.06)], ticksuffix: "%", nticks: 6});
     ann.push({text: title, x: x0, xref: "paper", xanchor: "left", y: 1, yref: "paper", yanchor: "bottom", yshift: 10, showarrow: false, font: {size: 14.5, color: INK}});
   });
   layout.annotations = ann;
   const P = LCAGG.Pakistan;
-  $("life_t").textContent = (f === null ? "Pakistan" : D[f].name) + " across the life course, against every district";
-  if (f === null) $("life_s").textContent = `Thin lines: districts${state.prov ? " in " + state.prov : ""}; dotted line: Pakistan. Literacy falls from ` +
-    `${P.lit_f[0].toFixed(0)}% of women aged 15-24 to ${P.lit_f[4].toFixed(0)}% at 55-64, while ${P.mar_f[1].toFixed(0)}% of women aged 25-34 have married ` +
-    `and women's employment peaks at ${A10[P.emp_f.indexOf(Math.max(...P.emp_f))]} (${Math.max(...P.emp_f).toFixed(0)}%).`;
-  else {
+  $("life_t").textContent = f === null ? "Women across the life course, by province" : `${D[f].name} across the life course, against its province and Pakistan`;
+  const lead = `Lines: provinces and Pakistan${f !== null ? `; thick line: ${D[f].name}` : ""}; shaded: the middle half of districts${where} at each age. `;
+  if (f === null) {
+    const m = PROVS.map(p => [p, LCAGG[p].mar_f[0]]).sort((a, b) => b[1] - a[1]);
+    $("life_s").textContent = lead + `Literacy falls from ${P.lit_f[0].toFixed(0)}% of women aged 15-24 to ${P.lit_f[4].toFixed(0)}% at 55-64; ` +
+      `${m[0][1].toFixed(0)}% of women aged 15-24 in ${PSHORT[m[0][0]]} have married, against ${m[3][1].toFixed(0)}% in ${PSHORT[m[3][0]]}.`;
+  } else {
     const L = lcv(f, "lit_f"), M = lcv(f, "mar_f");
-    $("life_s").textContent = `Thin lines: districts${state.prov ? " in " + state.prov : ""}; dotted line: Pakistan; thick line: ${D[f].name}. ` +
-      (ok(L[0]) && ok(L[3]) ? `In ${D[f].name}, ${L[0].toFixed(0)}% of women aged 15-24 are literate, against ${L[3].toFixed(0)}% at 45-54` : `Literacy by age has too few cases here`) +
-      (ok(M[0]) ? `; ${M[0].toFixed(0)}% of women aged 15-24 have married (Pakistan ${P.mar_f[0].toFixed(0)}%).` : ".");
+    $("life_s").textContent = lead + (ok(L[0]) && ok(L[3]) ? `In ${D[f].name}, ${L[0].toFixed(0)}% of women aged 15-24 are literate, against ${L[3].toFixed(0)}% at 45-54` :
+      "Literacy by age has too few cases here") + (ok(M[0]) ? `; ${M[0].toFixed(0)}% of women aged 15-24 have married (Pakistan ${P.mar_f[0].toFixed(0)}%).` : ".");
   }
   return {data, layout};
+}
+
+// life-course map: one indicator at one age group, by district
+const LMLAB = {emp_f: ["who are employed", "employed"], lit_f: ["who are literate", "literate"], deg_f: ["with a degree", "with a degree"],
+               mar_f: ["who have ever married", "ever married"]};
+function lmapFig() {
+  const key = `lc_${state.lmi}${state.lma}`, age = A10[state.lma], [long, short] = LMLAB[state.lmi];
+  const all = IDX.filter(i => ok(D[i][key])), v = i => D[i][key];
+  const zmin = Math.min(...all.map(v)), zmax = Math.max(...all.map(v));
+  const on = all.filter(inProv), sup = IDX.filter(i => inProv(i) && !ok(v(i))), off = IDX.filter(i => !inProv(i));
+  const flat = (rows, color) => ({type: "choropleth", geojson: DATA.geo, featureidkey: "id", locations: rows.map(i => D[i].district),
+    z: rows.map(() => 0), zmin: 0, zmax: 1, colorscale: [[0, color], [1, color]], showscale: false, marker: {line: {color: "#ffffff", width: 0.6}}});
+  const data = [
+    Object.assign(flat(off, "#EEF1F6"), {customdata: off.map(i => [D[i].name, D[i].province]), hovertemplate: "<b>%{customdata[0]}</b><br>%{customdata[1]}<extra></extra>"}),
+    Object.assign(flat(sup, "#DDE3EC"), {customdata: sup.map(i => [D[i].name, D[i].province]),
+      hovertemplate: "<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Fewer than 50 sample cases<extra></extra>"}),
+    {type: "choropleth", geojson: DATA.geo, featureidkey: "id", locations: on.map(i => D[i].district), z: on.map(v), zmin, zmax, colorscale: SEQ,
+     marker: {line: {color: "#ffffff", width: 0.6}}, customdata: on.map(i => [D[i].name, D[i].province]),
+     hovertemplate: `<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Women aged ${age} ${short}: %{z:.1f}%<extra></extra>`,
+     colorbar: {orientation: "h", x: 0.5, xanchor: "center", y: 0, yanchor: "top", ypad: 6, len: 0.7, thickness: 10, outlinewidth: 0, ticksuffix: "%",
+                tickfont: {color: INK, size: 12.5}}},
+  ];
+  if (state.focus) data.push(Object.assign(flat([BYID[state.focus]], "rgba(0,0,0,0)"), {hoverinfo: "skip", marker: {line: {color: INK, width: 3}}}));
+  const geoLay = {visible: false, projection: {type: "mercator"}, bgcolor: "rgba(0,0,0,0)"};
+  if (state.prov) {
+    const b = BBOX[state.prov], px = (b[2] - b[0]) * 0.06, py = (b[3] - b[1]) * 0.06;
+    Object.assign(geoLay, {fitbounds: false, lonaxis: {range: [b[0] - px, b[2] + px]}, lataxis: {range: [b[1] - py, b[3] + py]}});
+  } else geoLay.fitbounds = "locations";
+  const P = LCAGG.Pakistan[state.lmi][state.lma], srt = on.slice().sort((a, b) => v(b) - v(a));
+  $("lmap_t").textContent = `Women aged ${age} ${long}, by district`;
+  $("lmap_s").textContent = srt.length ? `Pakistan ${P.toFixed(0)}%. Highest: ${D[srt[0]].name} (${v(srt[0]).toFixed(0)}%); lowest: ` +
+    `${D[srt[srt.length - 1]].name} (${v(srt[srt.length - 1]).toFixed(0)}%); ${srt.filter(i => v(i) > P).length} of ${srt.length} districts` +
+    `${state.prov ? " shown" : ""} are above Pakistan.` : "Too few sample cases for this age group.";
+  document.querySelectorAll("#lmage button").forEach(b => b.classList.toggle("on", +b.dataset.a === state.lma));
+  return {data, layout: {height: 470, margin: {l: 0, r: 0, t: 4, b: 50}, paper_bgcolor: "#fff", geo: geoLay, dragmode: false,
+    font: {family: FONT, color: INK}, hoverlabel: {font: {family: FONT, color: INK, size: 13}, bgcolor: "#fff", bordercolor: INK, align: "left"}}};
 }
 
 // younger against older women, one dot per district
@@ -837,13 +900,15 @@ function render() {
   $("sky_t").textContent = `All ${IDX.filter(i => ok(val(i, k))).length} districts ranked: ${IND[k][0].replace(/ \(.*\)$/, "").toLowerCase()}`;
   const rows = IDX.filter(i => ok(val(i, k))).sort((a, b) => val(b, k) - val(a, k));
   const q = rows.map(i => val(i, k)), med = q[Math.floor(q.length / 2)];
-  $("sky_s").textContent = `Highest ${D[rows[0]].name} ${vtxt(q[0], k)} · median district ${vtxt(med, k)} · lowest ${D[rows[rows.length - 1]].name} ${vtxt(q[q.length - 1], k)} · dotted line = Pakistan ${vtxt(NAT[k], k)} · bar colour follows the map scale`;
+  $("sky_s").textContent = `Highest ${D[rows[0]].name} ${vtxt(q[0], k)} · median district ${vtxt(med, k)} · lowest ${D[rows[rows.length - 1]].name} ${vtxt(q[q.length - 1], k)} · dashed lines: province averages · dotted line: Pakistan ${vtxt(NAT[k], k)}`;
   $("box_t").textContent = "Spread within provinces: " + IND[k][1].toLowerCase();
   document.querySelectorAll("#prov button").forEach(b => b.classList.toggle("on", (b.dataset.p || null) === state.prov));
   plot("map", mapFig(), {displaylogo: false, responsive: true, scrollZoom: false, modeBarButtonsToRemove: ["select2d", "lasso2d", "pan2d"],
                          toImageButtonOptions: {format: "svg", filename: "pakistan_district_map"}});
-  plot("sky", skyFig()); plot("box", boxFig()); plot("sc", scatterFig()); plot("bar", barbellFig()); plot("par_fig", parityFig()); plot("jobs", jobsFig()); plot("age", ageFig());
+  plot("sky", skyFig()); plot("box", boxFig()); plot("sc", scatterFig()); plot("bar", barbellFig()); plot("par_fig", parityFig()); plot("jobs", jobsFig());
   plot("life", lifeFig()); plot("gen", genFig());
+  plot("lmap", lmapFig(), {displaylogo: false, responsive: true, scrollZoom: false, modeBarButtonsToRemove: ["select2d", "lasso2d", "pan2d"],
+                           toImageButtonOptions: {format: "svg", filename: "pakistan_life_course_map"}});
   profileBlock(); glanceBlock(); tableBlock();
 }
 let queued = false;
@@ -853,7 +918,7 @@ function bind(id) {
   const gd = $(id);
   gd.on("plotly_click", ev => {
     const pt = ev.points[0];
-    if (id === "map") return setFocus(pt.location);
+    if (id === "map" || id === "lmap") return setFocus(pt.location);
     if (id === "sky") return setFocus(pt.customdata && pt.customdata[0]);
     if (["box", "sc", "par_fig", "gen", "life"].includes(id) && typeof pt.customdata === "string") return setFocus(pt.customdata);
   });
@@ -872,6 +937,9 @@ $("sx").addEventListener("change", e => { state.sx = e.target.value; update(); }
 $("sy").addEventListener("change", e => { state.sy = e.target.value; update(); });
 $("par").addEventListener("change", e => { state.par = e.target.value; update(); });
 $("gensel").addEventListener("change", e => { state.gen = e.target.value; update(); });
+$("lmage").innerHTML = A10.map((a, k) => `<button data-a="${k}">${a}</button>`).join("");
+$("lmage").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; state.lma = +b.dataset.a; update(); });
+$("lmind").addEventListener("change", e => { state.lmi = e.target.value; update(); });
 $("p_glance").addEventListener("click", e => { const d = e.target.closest(".g-d"); if (d) setFocus(d.dataset.id); });
 $("prov").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; state.prov = b.dataset.p || null;
   if (state.focus && state.prov && D[BYID[state.focus]].province !== state.prov) state.focus = null; update(); });
@@ -880,8 +948,8 @@ $("search").addEventListener("input", e => {
   if (d) { state.focus = d.district; state.prov = null; }
   update();
 });
-$("reset").addEventListener("click", () => { Object.assign(state, {ind: "epr_f", prov: null, focus: null, sx: "deg_f", sy: "epr_f", par: "epr", gen: "lit", sort: ["epr_f", -1]});
-  $("ind").value = "epr_f"; $("par").value = "epr"; $("gensel").value = "lit"; $("sx").value = "deg_f"; $("sy").value = "epr_f"; $("search").value = ""; update(); });
+$("reset").addEventListener("click", () => { Object.assign(state, {ind: "epr_f", prov: null, focus: null, sx: "deg_f", sy: "epr_f", par: "epr", gen: "lit", lmi: "mar_f", lma: 0, sort: ["epr_f", -1]});
+  $("ind").value = "epr_f"; $("par").value = "epr"; $("gensel").value = "lit"; $("lmind").value = "mar_f"; $("sx").value = "deg_f"; $("sy").value = "epr_f"; $("search").value = ""; update(); });
 $("p_clear").addEventListener("click", () => { state.focus = null; $("search").value = ""; update(); });
 $("hero").addEventListener("click", e => { const c = e.target.closest(".stat"); if (!c) return; state.ind = c.dataset.k; $("ind").value = state.ind;
   state.sort = [state.ind, -1]; update(); $("map").scrollIntoView({behavior: "smooth", block: "center"}); });

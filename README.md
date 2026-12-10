@@ -12,8 +12,8 @@ Two linked dashboards built from the Pakistan Bureau of Statistics **Labour Forc
 Women's employment, unpaid farm work, public-sector jobs and education across **131 districts**, from LFS 2020-21 (the first LFS round representative at district level).
 
 - Choose an indicator and a province; click any district on the map, a chart or the table for its profile.
-- Panels: district map; an at-a-glance scorecard placing the district among all 131 districts on eight indicators; all districts ranked; spread within provinces (box plots); any two indicators against each other, coloured by province; women against men in every district, against a 45-degree parity line; women and men by province (barbell); type of work; sortable table with CSV download.
-- Life course: employment, literacy, degree holding and marriage by 10-year age group for the chosen district against every district and Pakistan; younger against older women in every district (literacy, degrees); women's employment by 5-year age group.
+- Panels: district map; an at-a-glance scorecard placing the district among all 131 districts on eight indicators; districts ranked within each province; spread within provinces (box plots); any two indicators against each other, coloured by province; women against men in every district, against a 45-degree parity line; gender parity index (women's rate ÷ men's) by province for employment, literacy and degrees; type of work; sortable table with CSV download.
+- Life course: employment, literacy, degree holding and marriage by 10-year age group for the provinces, Pakistan and the chosen district, with the middle half of districts shaded; a district map of any of these at any age group (for example, women aged 15-24 who have married); younger against older women in every district (literacy, degrees).
 
 ## Trends, 2001-02 to 2024-25
 
