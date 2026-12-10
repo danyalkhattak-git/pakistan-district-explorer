@@ -16,7 +16,7 @@ Women's employment, unpaid farm work, public-sector jobs and education across **
 
 ## Trends, 2001-02 to 2024-25
 
-Eighteen charts on participation, change across time, type of work, the public sector and pay, from 13 pooled and harmonised LFS rounds: line, dumbbell, grouped bars, heatmap, small multiples of women and men, change bars, 100% stacked area, waffle, diverging bars, area, 100% stacked bars, back-to-back bars, confidence ribbon, box plots, grouped columns, forest plot and waterfall.
+Eighteen charts on participation, change across time, type of work, the public sector and pay, from 13 pooled and harmonised LFS rounds: line, dumbbell, grouped bars, heatmap, small multiples of women and men, change bars, 100% stacked area, waffle, diverging bars, area, 100% stacked bars, back-to-back bars, confidence ribbon, box plots, grouped columns, forest plot and waterfall. Every chart, headline figure and caption can be switched to a province (Punjab, Sindh, KP, Balochistan) and to urban or rural areas; estimates from fewer than 50 survey cases are left out.
 
 ![Trends dashboard](screenshot_trends.png)
 
