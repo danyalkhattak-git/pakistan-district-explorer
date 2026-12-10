@@ -19,6 +19,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 TOPO = ROOT / "districts.topojson"
 AGES = ["15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64"]
+AGE10 = ["15-24", "25-34", "35-44", "45-54", "55-64"]
 # variable names as in the PBS LFS 2020-21 microdata
 
 
@@ -26,7 +27,7 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
 
 
-WANT = ["Province", "District", "S4C5", "S4C6", "S4C81", "S4C9", "S5C1", "S5C2", "S5C3",
+WANT = ["Province", "District", "S4C5", "S4C6", "S4C7", "S4C81", "S4C9", "S5C1", "S5C2", "S5C3",
         "S5C7", "S5C9", "S5C10", "Weights"]
 
 
@@ -90,6 +91,13 @@ def build():  # uses the globals RAW, CACHE and CENT set below
             M[f"{sx}_age{i}_emp"] = band & emp
         for k, m in jobs.items():
             M[f"{sx}_job_{slug(k)}"] = m & sm
+        for i in range(len(AGE10)):                         # life course: 10-year age groups
+            band = age.between(15 + 10 * i, 24 + 10 * i) & sm
+            M[f"{sx}_lc{i}"] = band
+            M[f"{sx}_lc{i}_emp"] = band & emp
+            M[f"{sx}_lc{i}_lit"] = band & (d["S4C81"] == 1)
+            M[f"{sx}_lc{i}_deg"] = band & (d["S4C9"] >= 8)
+            M[f"{sx}_lc{i}_mar"] = band & d["S4C7"].between(2, 4)      # ever married: married, widowed, divorced
     out = {}
     for k, m in M.items():
         out[k] = w.where(m, 0.0).groupby(dist).sum()

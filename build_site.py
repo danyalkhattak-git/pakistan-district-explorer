@@ -113,17 +113,32 @@ for k, (num, den) in IND.items():
     D[k] = (100 * D[num] / D[den].replace(0, np.nan)).where(D["n_" + den] >= MIN_N)
 D["gap_epr"] = D["epr_m"] - D["epr_f"]
 
+# life course: 10-year age groups, district values plus Pakistan and province aggregates
+AGE10 = ["15-24", "25-34", "35-44", "45-54", "55-64"]
+LCIND = {"emp_f": ("f", "emp"), "lit_f": ("f", "lit"), "deg_f": ("f", "deg"), "mar_f": ("f", "mar"),
+         "emp_m": ("m", "emp"), "lit_m": ("m", "lit"), "deg_m": ("m", "deg")}
+LCVALS = []
+for key, (sx, v) in LCIND.items():
+    for i in range(len(AGE10)):
+        num, den = f"{sx}_lc{i}_{v}", f"{sx}_lc{i}"
+        D[f"lc_{key}{i}"] = (100 * D[num] / D[den].replace(0, np.nan)).where(D["n_" + den] >= MIN_N)
+        LCVALS.append(f"lc_{key}{i}")
+LCAGG = {}
+for name, rows in [("Pakistan", D)] + [(p, D[D["province"] == p]) for p in sorted(D["province"].unique())]:
+    LCAGG[name] = {key: [round(100 * rows[f"{sx}_lc{i}_{v}"].sum() / rows[f"{sx}_lc{i}"].sum(), 2) for i in range(len(AGE10))]
+                   for key, (sx, v) in LCIND.items()}
+
 JOBCOLS = [f"f_job_{slug(j)}" for j in JOBS]
 AGECOLS = [f"f_age{i}{s}" for i in range(len(AGES)) for s in ("", "_emp")]
 SUMS = list(dict.fromkeys([c for v in IND.values() for c in v] + JOBCOLS + AGECOLS))
-VALS = list(IND) + ["gap_epr"]
+VALS = list(IND) + ["gap_epr"] + LCVALS
 COLS = ["district", "name", "province", "lon", "lat", "n_f_wa", "n_m_wa"] + VALS + SUMS
 out = D[COLS].copy()
 out[VALS] = out[VALS].round(3)
 out[SUMS] = out[SUMS].round(0)
 out[["n_f_wa", "n_m_wa"]] = out[["n_f_wa", "n_m_wa"]].astype(int)
 
-payload = {"meta": {"min_n": MIN_N, "ages": AGES, "jobs": JOBS},
+payload = {"meta": {"min_n": MIN_N, "ages": AGES, "jobs": JOBS, "age10": AGE10, "lc": LCAGG},
            "cols": COLS, "rows": json.loads(out.to_json(orient="values", double_precision=10)),
            "geo": {"type": "FeatureCollection", "features": feats}}
 block = "window.DATA = " + json.dumps(payload, separators=(",", ":"), allow_nan=False) + ";"

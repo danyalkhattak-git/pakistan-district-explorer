@@ -20,12 +20,14 @@ from plotly.utils import PlotlyJSONEncoder
 
 HERE = Path(__file__).resolve().parent
 T = pd.read_csv(HERE / "lfs_trends.csv", dtype={"area": str}).fillna({"cat": ""})
+LC = pd.read_csv(HERE / "lfs_lifecourse.csv", dtype={"area": str, "age": str})   # life course: by age group and birth cohort
+AGE10 = ["15-24", "25-34", "35-44", "45-54", "55-64"]
 
 # ---------------------------------------------------------------------------------------------------------------
 # style: same tokens as the district page; palettes checked with the dataviz palette validator
 # ---------------------------------------------------------------------------------------------------------------
 INK, INK2, GRID, AXIS = "#14325C", "#2E4D78", "#E6EBF2", "#B9C4D6"
-FONT = "Source Sans 3, Segoe UI, Arial, sans-serif"
+FONT = "'Source Sans 3', 'Segoe UI', Arial, sans-serif"   # quoted: an unquoted name with a digit is invalid CSS
 WOMEN, MEN = "#6a4ce2", "#d28e05"
 PROV = {0: "Pakistan", 2: "Punjab", 3: "Sindh", 1: "Khyber Pakhtunkhwa", 4: "Balochistan"}
 PCOL = {"Pakistan": INK, "Punjab": "#2f6fd0", "Sindh": "#e9692c", "Khyber Pakhtunkhwa": "#00a383", "Balochistan": "#a3168f"}
@@ -201,38 +203,45 @@ def build_view():
     except Exception:
         TXT["f_epr"] = "Too few survey cases to describe this selection."
 
-    # dumbbell: first vs latest round, province x urban/rural (light = first round, dark = latest)
-    C0, C1 = "#9dc8f7", "#1757ac"
+    # dumbbell: first vs latest round; rural and urban in separate panels, provinces in their own colours,
+    # hollow dot = first round, solid dot = latest round
+    C0, C1 = "#9dc8f7", "#1757ac"          # first and latest round (used by the education chart)
+    PORD = [0, 2, 3, 1, 4]
+    pcol = lambda p_: INK if p_ == 0 else PCOL[PROV[p_]]
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.13, subplot_titles=["Rural areas", "Urban areas"])
     rows = []
-    for p in [0, 2, 3, 1, 4]:
-        for a, al in (("1", "urban"), ("0", "rural")):
-            on = SEL["prov"] in (0, p) and SEL["area"] in ("all", a)
-            rows.append((f"{PSHORT[PROV[p]]}, {al}", v("epr", FIRST, sex="Women", prov=p, area=a), v("epr", LAST, sex="Women", prov=p, area=a), on))
-    rows = [r for r in rows if np.isfinite(r[1]) and np.isfinite(r[2])]
-    rows.sort(key=lambda r: r[2])
-    fig = go.Figure()
-    lx, ly = [], []
-    for lab, a, b, _ in rows:
-        lx += [a, b, None]
-        ly += [lab, lab, None]
-    fig.add_trace(go.Scatter(x=lx, y=ly, mode="lines", line=dict(color="#C9D3E3", width=5), hoverinfo="skip", showlegend=False))
-    for i, (w, c) in enumerate(((FIRST, C0), (LAST, C1))):
-        fig.add_trace(go.Scatter(x=[r[1 + i] for r in rows], y=[r[0] for r in rows], mode="markers", name=WLAB[w],
-                                 marker=dict(size=14, color=[c if r[3] else "#E1E7F0" for r in rows],
-                                             line=dict(color=[darker(c, 0.55) if r[3] else "#C9D3E3" for r in rows], width=1.5)),
-                                 hovertemplate="%{y}, " + WLAB[w] + ": %{x:.1f}%<extra></extra>"))
-    for lab, a, b, on in rows:
-        fig.add_annotation(x=1, xref="paper", y=lab, text=f"{b:.0f}% ({b - a:+.0f})", showarrow=False, xanchor="left", xshift=10,
-                           font=dict(size=12.5, color=INK if on else "#9AA8BE"))
+    for k, (a_, al) in enumerate((("0", "rural"), ("1", "urban")), start=1):
+        for p_ in PORD:
+            x0, x1 = v("epr", FIRST, sex="Women", prov=p_, area=a_), v("epr", LAST, sex="Women", prov=p_, area=a_)
+            on = SEL["prov"] in (0, p_) and SEL["area"] in ("all", a_)
+            c = pcol(p_)
+            nm = PSHORT[PROV[p_]]
+            if not (np.isfinite(x0) and np.isfinite(x1)):
+                continue
+            rows.append((f"{nm}, {al}", x0, x1, on))
+            fig.add_trace(go.Scatter(x=[x0, x1], y=[nm, nm], mode="lines+markers", showlegend=False, opacity=1 if on else 0.22,
+                                     line=dict(color=rgba(c, 0.42), width=4),
+                                     marker=dict(size=[13, 14], color=["#fff", c], line=dict(color=[c, darker(c, 0.6)], width=[2.4, 1.4])),
+                                     customdata=[WLAB[FIRST], WLAB[LAST]],
+                                     hovertemplate=f"{nm}, {al}<br>%{{customdata}}: %{{x:.1f}}%<extra></extra>"), row=k, col=1)
+            fig.add_annotation(x=1, xref="paper", y=nm, yref="y" if k == 1 else "y2", text=f"{x1:.0f}% ({x1 - x0:+.0f})", showarrow=False,
+                               xanchor="left", xshift=10, font=dict(size=12.5, color=INK if on else "#9AA8BE"))
+    for nm_, sym in ((WLAB[FIRST], dict(color="#fff", line=dict(color=INK, width=2.4))), (WLAB[LAST], dict(color=INK, line=dict(color=INK, width=1.4)))):
+        fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=nm_, marker=dict(size=13, **sym), hoverinfo="skip"), row=1, col=1)
     fig.add_annotation(x=1, xref="paper", y=1.0, yref="paper", text=f"<b>{WLAB[LAST]}</b><br>(change)", showarrow=False, xanchor="left",
-                       yanchor="bottom", xshift=10, font=dict(size=12, color=INK), align="left")
-    style(fig, 480, l=130, r=95, t=40, legend=dict(orientation="h", x=0, y=1.1))
-    fig.update_yaxes(categoryorder="array", categoryarray=[r[0] for r in rows], showgrid=False)
-    fig.update_xaxes(ticksuffix="%", rangemode="tozero", title_text="Women employed, % of women 15-64")
+                       yanchor="bottom", xshift=10, yshift=4, font=dict(size=12, color=INK), align="left")
+    style(fig, 540, l=100, r=95, t=64, legend=dict(orientation="h", xref="container", yref="container", x=0, y=0.995, yanchor="top"))
+    for an in fig.layout.annotations[:2]:
+        an.update(x=0, xanchor="left", font=dict(size=14, color=INK))
+    for k in (1, 2):
+        fig.update_yaxes(categoryorder="array", categoryarray=[PSHORT[PROV[p_]] for p_ in PORD][::-1], showgrid=False, row=k, col=1)
+    hi_ = max([r[2] for r in rows] + [r[1] for r in rows] + [10])
+    fig.update_xaxes(ticksuffix="%", range=[0, hi_ * 1.08 + 2], showticklabels=True)
+    fig.update_xaxes(title_text="Women employed, % of women 15-64", row=2, col=1)
     FIGS["f_dumb"] = fig
     ch = sorted([r for r in rows if r[3]] or rows, key=lambda r: r[2] - r[1])
     try:
-        TXT["f_dumb"] = (f"Sorted by the {WLAB[LAST]} rate; labels show the {WLAB[LAST]} rate and the change in points. The largest rise was in "
+        TXT["f_dumb"] = (f"Hollow dot: {WLAB[FIRST]}; solid dot: {WLAB[LAST]}; labels show the {WLAB[LAST]} rate and the change in points. The largest rise was in "
                          f"{ch[-1][0]} ({ch[-1][2] - ch[-1][1]:+.0f}), the smallest in {ch[0][0]} ({ch[0][2] - ch[0][1]:+.0f}).")
     except Exception:
         TXT["f_dumb"] = "Too few survey cases to describe this selection."
@@ -657,13 +666,128 @@ def build_view():
     except Exception:
         TXT["f_oax"] = "Too few survey cases to describe this selection."
 
+    # ---------------------------------------------------------------- life course
+    def lc(ind, by="age", sex="Women", wave=None):
+        s_ = LC[(LC["indicator"] == ind) & (LC["by"] == by) & (LC["sex"] == sex) & (LC["prov"] == SEL["prov"]) & (LC["area"] == SEL["area"])]
+        if wave is not None:
+            s_ = s_[s_["wave"] == wave]
+        s_ = s_.copy()
+        s_.loc[s_["n"] < MIN_N, ["value", "age_mean"]] = np.nan
+        return s_
+
+    def by_age(ind, wave):
+        s_ = lc(ind, wave=wave).set_index("cat")["value"]
+        return [s_.get(a_, np.nan) for a_ in AGE10]
+
+    LCI = [("epr", "Employed", "% of women"), ("lit", "Literate", "% of women"), ("ba", "Bachelor's degree or higher", "% of women"),
+           ("evmar", "Ever married", "% of women"), ("paid", "Paid employees", "% of employed women"),
+           ("cfw", "Unpaid family workers", "% of employed women"), ("agri", "Work in agriculture", "% of employed women"),
+           ("pub", "Public-sector jobs", "% of employed women")]
+    MID = "12_13"
+    RAMP3 = [(FIRST, "#9dc8f7", 2.2), (MID, "#338ced", 2.2), (LAST, "#0e3d7e", 3)]
+    fig = make_subplots(rows=2, cols=4, subplot_titles=[f"{t}<br><span style='font-size:12.5px'>{u}</span>" for _, t, u in LCI],
+                        horizontal_spacing=0.07, vertical_spacing=0.24)
+    for k, (ind, t, u) in enumerate(LCI):
+        r, c = k // 4 + 1, k % 4 + 1
+        for w, col, lw in RAMP3:
+            y = by_age(ind, w)
+            fig.add_trace(go.Scatter(x=AGE10, y=y, mode="lines+markers", name=WLAB[w], legendgroup=w, showlegend=k == 0,
+                                     line=dict(color=col, width=lw), marker=dict(size=7 if w == LAST else 6, color=col, line=dict(color=darker(col, 0.55), width=1)),
+                                     hovertemplate=f"{t}, %{{x}}, {WLAB[w]}: %{{y:.1f}}%<extra></extra>"), row=r, col=c)
+    style(fig, 700, t=118, r=20, legend=dict(orientation="h", xref="container", yref="container", x=0, y=0.995, yanchor="top"))
+    fig.update_xaxes(showgrid=False, tickfont=dict(size=12, color=INK))
+    fig.update_yaxes(rangemode="tozero", ticksuffix="%", nticks=5)
+    for an in fig.layout.annotations[:len(LCI)]:
+        an.font = dict(size=14, color=INK)
+    FIGS["f_lc"] = fig
+    try:
+        L0, L1 = by_age("lit", FIRST), by_age("lit", LAST)
+        E0, E1 = by_age("epr", FIRST), by_age("epr", LAST)
+        M0, M1 = by_age("evmar", FIRST), by_age("evmar", LAST)
+        TXT["f_lc"] = (f"{SELNAME[0].upper() + SELNAME[1:]}, women by age group. Literacy among women aged 15-24 went from {L0[0]:.0f}% to {L1[0]:.0f}%; "
+                       f"employment at 35-44 from {E0[2]:.0f}% to {E1[2]:.0f}%; the share of women aged 15-24 who have married from {M0[0]:.0f}% "
+                       f"to {M1[0]:.0f}%.")
+    except Exception:
+        TXT["f_lc"] = "Too few survey cases to describe this selection."
+
+    # birth cohorts: each generation's path by age, all rounds pooled
+    COH = ["1950s", "1960s", "1970s", "1980s", "1990s", "2000s"]
+    CRAMP = ["#9dc8f7", "#6aabf1", "#3d8fe3", "#2370cd", "#1757ac", "#0e3d7e"]
+    CIND = [("epr", "Employed"), ("lit", "Literate"), ("ba", "Bachelor's degree or higher"), ("evmar", "Ever married")]
+    fig = go.Figure()
+    vis, anns, cdat = [], [], {}
+    for j, (ind, t) in enumerate(CIND):
+        s_ = lc(ind, by="cohort_age").dropna(subset=["value", "age_mean"])
+        ann_j = []
+        for co, col in zip(COH, CRAMP):
+            q = s_[s_["cat"] == co].sort_values("age_mean")
+            if len(q) < 2:
+                continue
+            cdat[(ind, co)] = q
+            fig.add_trace(go.Scatter(x=q["age_mean"], y=q["value"], mode="lines+markers", name=f"Born {co}", visible=j == 0, showlegend=True,
+                                     line=dict(color=col, width=2.8),
+                                     marker=dict(size=6, color=col, line=dict(color=darker(col, 0.55), width=1)), customdata=q["age"],
+                                     hovertemplate=f"Born in the {co}, aged %{{customdata}}: %{{y:.1f}}%<extra></extra>"))
+            vis.append(j)
+    btn = [dict(label=t, method="update", args=[{"visible": [v_ == j for v_ in vis]}, {"yaxis.title.text": f"{t}, % of women"}])
+           for j, (_, t) in enumerate(CIND)]
+    style(fig, 500, t=58, r=24, b=96, legend=dict(orientation="h", xref="container", yref="container", x=0.5, xanchor="center", y=0.01, yanchor="bottom"))
+    fig.update_layout(updatemenus=[dict(type="buttons", direction="right", x=0, xanchor="left", y=1.02, yanchor="bottom",
+                      buttons=btn, showactive=True, active=0, pad=dict(r=6, t=0, b=0, l=0),
+                      bgcolor="#fff", bordercolor="#B9C5D8", font=dict(size=12.5, color=INK))])
+    fig.update_xaxes(title_text="Age", range=[14, 66], dtick=10)
+    fig.update_yaxes(title_text="Employed, % of women", rangemode="tozero", ticksuffix="%")
+    FIGS["f_coh"] = fig
+    try:
+        def at(ind, co, age):
+            q = cdat.get((ind, co))
+            if q is None or not (q["age_mean"].min() - 1 <= age <= q["age_mean"].max() + 1):
+                return np.nan
+            return float(np.interp(age, q["age_mean"], q["value"]))
+        a70, a80 = at("epr", "1970s", 30), at("epr", "1980s", 30)
+        TXT["f_coh"] = (f"{SELNAME[0].upper() + SELNAME[1:]}. Each line is the women born in one decade, followed by age across all 13 rounds. "
+                        f"Around age 30, {a70:.0f}% of women born in the 1970s were employed, against {a80:.0f}% of those born in the 1980s. "
+                        f"Use the buttons to switch the indicator.")
+    except Exception:
+        TXT["f_coh"] = "Too few survey cases to describe this selection."
+
+    # change by age group, first to latest round
+    Z, TX = [], []
+    for ind, t, u in LCI:
+        z = [b_ - a_ for a_, b_ in zip(by_age(ind, FIRST), by_age(ind, LAST))]
+        Z.append(z)
+        TX.append([("" if not np.isfinite(x) else ("0" if round(x) == 0 else f"{x:+.0f}")) for x in z])
+    zz = np.array(Z, dtype=float)
+    zmax = float(np.nanmax(np.abs(zz))) if np.isfinite(zz).any() else 1.0
+    rows_lab = [t for _, t, _ in LCI]
+    fig = go.Figure(go.Heatmap(z=Z, x=AGE10, y=rows_lab, text=TX, texttemplate="%{text}", textfont=dict(size=13),
+                               zmid=0, zmin=-zmax, zmax=zmax, xgap=3, ygap=3,
+                               colorscale=[[0, "#c7322f"], [0.25, "#f19b97"], [0.5, "#f4f6fa"], [0.75, "#8fbcef"], [1, "#1757ac"]],
+                               colorbar=dict(title=dict(text="points", side="top", font=dict(size=12.5, color=INK)), thickness=12, len=0.8,
+                                             tickfont=dict(size=12, color=INK), outlinewidth=0),
+                               hovertemplate="%{y}, %{x}: %{z:+.1f} points<extra></extra>"))
+    style(fig, 470, l=190, r=20, t=14)
+    fig.update_yaxes(autorange="reversed", showgrid=False, tickfont=dict(size=13, color=INK))
+    fig.update_xaxes(showgrid=False, side="bottom", title_text="Age group")
+    FIGS["f_lchg"] = fig
+    try:
+        flat = [(Z[i][j], rows_lab[i], AGE10[j]) for i in range(len(Z)) for j in range(len(AGE10)) if np.isfinite(Z[i][j])]
+        up_, dn_ = max(flat), min(flat)
+        NOUN = {"Employed": "employment", "Literate": "literacy", "Bachelor's degree or higher": "degree holding", "Ever married": "the share ever married",
+                "Paid employees": "paid employment", "Unpaid family workers": "unpaid family work", "Work in agriculture": "farm work",
+                "Public-sector jobs": "public-sector jobs"}
+        TXT["f_lchg"] = (f"{SELNAME[0].upper() + SELNAME[1:]}, women. Blue: higher in {WLAB[LAST]} than in {WLAB[FIRST]}; red: lower. Largest rise: "
+                         f"{NOUN[up_[1]]} at {up_[2]} ({up_[0]:+.0f} points); largest fall: {NOUN[dn_[1]]} at {dn_[2]} ({dn_[0]:+.0f}).")
+    except Exception:
+        TXT["f_lchg"] = "Too few survey cases to describe this selection."
+
     return {"figs": FIGS, "txt": TXT, "tiles": TILE_HTML, "waffle": WAFFLE + '<div class="wleg">' + WAFFLE_LEG + "</div>"}
 
 
 # ---------------------------------------------------------------------------------------------------------------
 # page
 # ---------------------------------------------------------------------------------------------------------------
-SCROLL = {"f_sm", "f_age", "f_pubsm"}
+SCROLL = {"f_sm", "f_age", "f_pubsm", "f_lc"}
 
 
 def card(fid, title, wide=False, extra=""):
@@ -675,8 +799,13 @@ def card(fid, title, wide=False, extra=""):
 SECTIONS = [
     ("Participation", "How many women work, and who", [
         card("f_epr", "Women's employment rate by province", wide=True),
-        card("f_dumb", f"Women's employment rate, {WLAB[FIRST]} and {WLAB[LAST]}, urban and rural"),
+        card("f_dumb", f"Women's employment rate, {WLAB[FIRST]} and {WLAB[LAST]}, rural and urban"),
         card("f_edu", f"Women's employment rate by education, {WLAB[FIRST]} and {WLAB[LAST]}"),
+    ]),
+    ("Life course", f"How women's work, schooling and marriage change with age, and how the age pattern shifted from {WLAB[FIRST]} to {WLAB[LAST]}", [
+        card("f_lc", f"Women across the life course: {WLAB[FIRST]}, 2012-13 and {WLAB[LAST]}", wide=True),
+        card("f_coh", "Generations of women, followed as they age"),
+        card("f_lchg", f"Change by age group, {WLAB[FIRST]} to {WLAB[LAST]} (points)"),
         card("f_age", "Women's employment rate by age and survey round", wide=True),
     ]),
     ("Change across time", f"How the other indicators moved between {WLAB[FIRST]} and {WLAB[LAST]}", [
@@ -795,7 +924,7 @@ footer { max-width:1500px; margin:0 auto; padding:6px 28px 26px; font-size:13px;
   <div class="brand"><div class="logo"></div>
     <div><div class="tt">Women and work in Pakistan, 2001-02 to 2024-25</div>
       <div class="ts">Labour Force Survey, 13 rounds · pooled and harmonised · women and men aged 15-64</div></div></div>
-  <nav class="tabs"><a href="index.html">Districts, 2020-21</a><a class="on" href="trends.html">Trends, 2001-02 to 2024-25</a></nav>
+  <nav class="tabs"><a href="./">Districts, 2020-21</a><a class="on" href="trends.html">Trends, 2001-02 to 2024-25</a></nav>
 </header>
 <main>
   <section class="controls">
@@ -819,7 +948,9 @@ footer { max-width:1500px; margin:0 auto; padding:6px 28px 26px; font-size:13px;
     constant prices. Adjusted pay gaps and premiums come from weighted regressions of log earnings on sex or sector, education, age,
     urban/rural and province, with standard errors clustered by primary sampling unit; the decomposition is a pooled Oaxaca-Blinder
     decomposition in log points. 2024-25 earnings are left out of the pay charts pending checks: reported values in that round are
-    heavily rounded (several medians are exact round numbers) and the gender gap shifts abruptly. Charts can be downloaded as editable
+    heavily rounded (several medians are exact round numbers) and the gender gap shifts abruptly. Life course: birth cohort = survey year
+    minus age, in decades; the cohort lines pool all 13 rounds within each cohort and 5-year age group; ever married: married, widowed or
+    divorced. Charts can be downloaded as editable
     SVG from the camera icon. Code and method:
     <a href="https://github.com/danyalkhattak-git/pakistan-district-explorer">github.com/danyalkhattak-git/pakistan-district-explorer</a>.
   </div>
