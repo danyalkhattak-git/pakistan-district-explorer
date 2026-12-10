@@ -27,7 +27,7 @@ INK, INK2, GRID, AXIS = "#14325C", "#2E4D78", "#E6EBF2", "#B9C4D6"
 FONT = "Source Sans 3, Segoe UI, Arial, sans-serif"
 WOMEN, MEN = "#6a4ce2", "#d28e05"
 PROV = {0: "Pakistan", 2: "Punjab", 3: "Sindh", 1: "Khyber Pakhtunkhwa", 4: "Balochistan"}
-PCOL = {"Pakistan": INK, "Punjab": "#257de0", "Sindh": "#f47230", "Khyber Pakhtunkhwa": "#00b894", "Balochistan": "#b5179e"}
+PCOL = {"Pakistan": INK, "Punjab": "#2f6fd0", "Sindh": "#e9692c", "Khyber Pakhtunkhwa": "#00a383", "Balochistan": "#a3168f"}
 PSHORT = {"Pakistan": "Pakistan", "Punjab": "Punjab", "Sindh": "Sindh", "Khyber Pakhtunkhwa": "KP", "Balochistan": "Balochistan"}
 PSYM = {k: "circle" for k in ("Pakistan", "Punjab", "Sindh", "Khyber Pakhtunkhwa", "Balochistan")}
 SEQ = [[0, "#cce3fd"], [0.17, "#9dc8f7"], [0.33, "#6aabf1"], [0.5, "#338ced"], [0.67, "#2370cd"], [0.83, "#1757ac"], [1, "#0e3d7e"]]
@@ -77,6 +77,9 @@ def style(fig, h, l=56, r=20, t=14, b=46, legend=None, **kw):
                       hoverlabel=dict(font=dict(family=FONT, color=INK, size=13), bgcolor="#fff", bordercolor=INK, align="left"),
                       showlegend=legend is not None, **kw)
     if legend is not None:
+        if legend.get("y", 0) > 1 and "yanchor" not in legend:
+            legend = {**legend, "y": 1.02, "yanchor": "bottom"}
+            fig.update_layout(margin=dict(t=max(t, 48)))
         fig.update_layout(legend=dict(font=dict(size=13, color=INK), bgcolor="rgba(0,0,0,0)", **legend))
     ax = dict(tickfont=dict(color=INK, size=13), gridcolor=GRID, linecolor=AXIS, showline=True, zeroline=False, automargin=True,
               title_font=dict(color=INK, size=13.5), title_standoff=10, ticks="")
@@ -123,15 +126,15 @@ fpub, cfw, dun, ba = get("fem_pub", "All"), get("cfw", "Women"), get("duncan", "
 pk_cfw = cfw.loc[cfw["value"].idxmax()]
 first_rise = fpub[fpub["value"] > fpub["value"].iloc[0] + 2]["wave"].iloc[0]
 TILES = [
-    ("Women in work", epr_w, "#257de0", "%", f"of women aged 15-64 were employed in {WLAB[LAST]}, up from {epr_w['value'].iloc[0]:.1f}% in "
+    ("Women in work", epr_w, "#2f6fd0", "%", f"of women aged 15-64 were employed in {WLAB[LAST]}, up from {epr_w['value'].iloc[0]:.1f}% in "
      f"{WLAB[FIRST]}. Men: {epr_m['value'].iloc[-1]:.1f}%."),
-    ("Public-sector jobs", fpub, "#b5179e", "%", f"of public-sector employees are women, against {fpub['value'].iloc[0]:.1f}% in {WLAB[FIRST]}; "
+    ("Public-sector jobs", fpub, "#a3168f", "%", f"of public-sector employees are women, against {fpub['value'].iloc[0]:.1f}% in {WLAB[FIRST]}; "
      f"the share stayed near 12-13% until it rose from {WLAB[first_rise]}."),
     ("Unpaid family work", cfw, "#a85d00", "%", f"of employed women are unpaid family workers, after a peak of {pk_cfw['value']:.1f}% in "
      f"{WLAB[pk_cfw['wave']]}."),
     ("Industry segregation", dun, "#6a4ce2", "", f"Duncan index (0 = women and men work in the same industries, 100 = fully separated), "
      f"up from {dun['value'].iloc[0]:.1f} in {WLAB[FIRST]}."),
-    ("Women graduates", ba, "#00b894", "%", f"of women aged 15-64 hold a bachelor's degree or higher, against {ba['value'].iloc[0]:.1f}% in "
+    ("Women graduates", ba, "#00a383", "%", f"of women aged 15-64 hold a bachelor's degree or higher, against {ba['value'].iloc[0]:.1f}% in "
      f"{WLAB[FIRST]}."),
 ]
 TILE_HTML = "".join(
@@ -152,10 +155,11 @@ for p in [2, 3, 1, 4, 0]:
                              marker=dict(size=7 if p else 6, color=c, symbol=PSYM[name], line=dict(color=darker(c, 0.5), width=1.2)),
                              customdata=s["wave"].map(WLAB), hovertemplate=f"{PSHORT[name]}, %{{customdata}}: %{{y:.1f}}%<extra></extra>"))
     labs.append((s["year"].iloc[-1], s["value"].iloc[-1], f"{PSHORT[name]} {s['value'].iloc[-1]:.0f}%", c))
-style(fig, 400, r=110)
+style(fig, 420, r=120)
 wave_axis(fig)
-fig.update_yaxes(ticksuffix="%", rangemode="tozero", title_text="Women employed, % of women 15-64")
-end_labels(fig, labs, 300 / (max(T[(T.indicator == "epr") & (T.sex == "Women") & (T.area == "all")]["value"]) * 1.05))
+ytop = max(r[1] for r in labs + [(0, max(get("epr", "Women", prov=p)["value"].max() for p in [0, 1, 2, 3, 4]))]) * 1.12
+fig.update_yaxes(ticksuffix="%", range=[0, ytop], title_text="Women employed, % of women 15-64")
+end_labels(fig, labs, (420 - 14 - 46) / ytop, gap=23)
 for a_, b_ in ((2015.4, 2017.6), (2021.4, 2024.6)):
     fig.add_vrect(x0=a_, x1=b_, fillcolor="#EEF2F8", line_width=0, layer="below")
     fig.add_annotation(x=(a_ + b_) / 2, y=1, yref="paper", text="no round<br>in the data", showarrow=False, yanchor="top",
@@ -199,11 +203,12 @@ TXT["f_dumb"] = (f"Sorted by the {WLAB[LAST]} rate; labels show the {WLAB[LAST]}
 ages = ["15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64"]
 s = get("epr_age", "Women")
 z = s.pivot_table(index="cat", columns="wave", values="value").reindex(index=ages, columns=list(W["wave"]))
-fig = go.Figure(go.Heatmap(z=z.values, x=[WLAB[w] for w in z.columns], y=ages, colorscale=SEQ, zmin=0, texttemplate="%{z:.0f}",
+fig = go.Figure(go.Heatmap(z=z.values, x=[w.replace("_", "-") for w in z.columns], y=ages, colorscale=SEQ, zmin=0, texttemplate="%{z:.0f}",
                            textfont=dict(size=12.5), xgap=2, ygap=2, colorbar=dict(thickness=10, len=0.8, ticksuffix="%", outlinewidth=0,
-                           tickfont=dict(color=INK, size=12.5)), hovertemplate="Age %{y}, %{x}: %{z:.1f}%<extra></extra>"))
+                           tickfont=dict(color=INK, size=12.5)), customdata=[[WLAB[w] for w in z.columns]] * len(ages),
+                           hovertemplate="Age %{y}, %{customdata}: %{z:.1f}%<extra></extra>"))
 style(fig, 420, l=60, b=60)
-fig.update_xaxes(type="category", showgrid=False, showline=False, tickangle=-45)
+fig.update_xaxes(type="category", showgrid=False, showline=False, tickangle=0, title_text="Survey round (01-02 = 2001-02)")
 fig.update_yaxes(showgrid=False, showline=False, title_text="Age group", autorange="reversed")
 FIGS["f_age"] = fig
 pk = z[LAST].idxmax()
@@ -233,10 +238,10 @@ TXT["f_edu"] = (f"The rate rose for {len(EDU) - len(fell)} of {len(EDU)} educati
 # 2. change across time
 # ---------------------------------------------------------------------------------------------------------------
 # small multiples: women and men over time, eight indicators
-SM = [("epr", "Employment rate"), ("paid", "Paid employees"), ("cfw", "Unpaid family workers"), ("agri", "Work in agriculture"),
-      ("prof", "Professional and technical jobs"), ("pub_nonag", "Public sector, of non-farm jobs"), ("ba_pop", "Bachelor's degree or higher"),
-      ("pub_eduhealth", "Education and health, of public jobs")]
-fig = make_subplots(rows=2, cols=4, subplot_titles=[t for _, t in SM], horizontal_spacing=0.09, vertical_spacing=0.22)
+SM = [("epr", "Employment rate"), ("paid", "Paid employees"), ("cfw", "Unpaid family<br>workers"), ("agri", "Work in<br>agriculture"),
+      ("prof", "Professional &<br>technical jobs"), ("pub_nonag", "Public sector,<br>non-farm jobs"), ("ba_pop", "Bachelor's degree<br>or higher"),
+      ("pub_eduhealth", "Education & health,<br>public jobs")]
+fig = make_subplots(rows=2, cols=4, subplot_titles=[t for _, t in SM], horizontal_spacing=0.09, vertical_spacing=0.25)
 for k, (ind, _) in enumerate(SM):
     r, c = k // 4 + 1, k % 4 + 1
     for sx, col in (("Women", WOMEN), ("Men", MEN)):
@@ -246,8 +251,8 @@ for k, (ind, _) in enumerate(SM):
                                  customdata=s["wave"].map(WLAB), hovertemplate=f"{sx}, %{{customdata}}: %{{y:.1f}}%<extra></extra>"), row=r, col=c)
         fig.add_annotation(x=s["year"].iloc[-1], y=s["value"].iloc[-1], text=f"{s['value'].iloc[-1]:.0f}", showarrow=False, xanchor="left",
                            xshift=6, font=dict(size=12.5, color=darker(col, 0.8)), row=r, col=c)
-style(fig, 600, t=46, r=24, legend=dict(orientation="h", x=0, y=1.13))
-fig.update_xaxes(tickvals=[2002, 2025], ticktext=["2001-02", "2024-25"], range=[2000.5, 2027.8], showgrid=False, tickfont=dict(size=12, color=INK))
+style(fig, 680, t=110, r=24, legend=dict(orientation="h", x=0, y=1.13, yanchor="bottom"))
+fig.update_xaxes(tickvals=[2002, 2025], ticktext=["2001-02", "2024-25"], range=[1997.5, 2028.5], showgrid=False, tickfont=dict(size=12, color=INK))
 fig.update_yaxes(rangemode="tozero", ticksuffix="%", nticks=5)
 for a in fig.layout.annotations[:len(SM)]:
     a.font = dict(size=14, color=INK)
@@ -297,6 +302,7 @@ for sx in ("Women", "Men"):
                                  customdata=s["wave"].map(WLAB), hovertemplate=f"{JOBLAB[j]}, %{{customdata}}: %{{y:.1f}}%<extra>{sx}</extra>"))
 style(fig, 430, r=20, legend=dict(orientation="h", x=0, y=-0.12, yanchor="top", traceorder="normal", entrywidth=0.5, entrywidthmode="fraction"))
 wave_axis(fig)
+fig.update_xaxes(range=[1999.6, 2025.6])
 fig.update_yaxes(range=[0, 100], ticksuffix="%", title_text="Share of employed")
 n = len(JOBS)
 fig.update_layout(height=470, margin=dict(b=130, t=44), updatemenus=[dict(type="buttons", direction="left", x=1, xanchor="right", y=1.16, yanchor="top",
@@ -387,7 +393,7 @@ for k, p in enumerate(order, start=1):
     fig.add_annotation(x=s["year"].iloc[-1], y=s["value"].iloc[-1], text=f"{s['value'].iloc[-1]:.0f}%", showarrow=False, yshift=14,
                        font=dict(size=13, color=INK), row=1, col=k)
 style(fig, 330, t=36)
-fig.update_xaxes(tickvals=[2002, 2025], ticktext=["2001-02", "2024-25"], range=[1999.5, 2027.5], showgrid=False, tickfont=dict(size=12, color=INK))
+fig.update_xaxes(tickvals=[2002, 2025], ticktext=["2001-02", "2024-25"], range=[1996, 2028.5], showgrid=False, tickfont=dict(size=12, color=INK))
 fig.update_yaxes(range=[0, max(T[(T.indicator == "fem_pub") & (T.area == "all")]["value"]) * 1.15], ticksuffix="%")
 fig.update_yaxes(title_text="Women, % of public employees", row=1, col=1)
 for a in fig.layout.annotations[:5]:
@@ -481,11 +487,12 @@ TXT["f_box"] = (f"Paid employees. Boxes: 25th to 75th percentile with the median
 fig = go.Figure()
 for sec, c in (("Private", "#6aabf1"), ("Public", "#1757ac")):
     s = get("paygap", "All", cat=sec, skip=EARN_SKIP)
-    fig.add_trace(go.Bar(x=s["wave"].map(WLAB), y=s["value"], name=f"{sec} sector", marker=dict(color=c, line=dict(color=darker(c), width=1)),
-                         text=[f"{x:.0f}" for x in s["value"]], textposition="outside", textfont=dict(size=12, color=INK), cliponaxis=False,
-                         hovertemplate=f"{sec} sector, %{{x}}: women's median pay %{{y:.1f}}% below men's<extra></extra>"))
-style(fig, 380, legend=dict(orientation="h", x=0, y=1.1), barmode="group", bargap=0.25, bargroupgap=0.08)
-fig.update_xaxes(type="category", showgrid=False, tickangle=-45)
+    fig.add_trace(go.Bar(x=s["year"], y=s["value"], name=f"{sec} sector", marker=dict(color=c, line=dict(color=darker(c), width=1)),
+                         customdata=s["wave"].map(WLAB),
+                         hovertemplate=f"{sec} sector, %{{customdata}}: women's median pay %{{y:.1f}}% below men's<extra></extra>"))
+style(fig, 380, legend=dict(orientation="h", x=0, y=1.1), barmode="group", bargap=0.18, bargroupgap=0.06)
+wave_axis(fig, ["01_02", "05_06", "09_10", "14_15", "20_21"])
+fig.update_xaxes(range=[2000.6, 2022.4])
 fig.update_yaxes(ticksuffix="%", title_text="Gap in median monthly pay, % of men's")
 FIGS["f_gap"] = fig
 gp_ = get("paygap", "All", cat="Private", skip=EARN_SKIP)
@@ -516,13 +523,13 @@ ow = "20_21"
 parts = ["Education", "Age", "Location", "Public sector", "Unexplained"]
 vals = [v("oaxaca", ow, sex="All", cat=c) for c in parts]
 total = v("oaxaca", ow, sex="All", cat="Total gap")
-fig = go.Figure(go.Waterfall(x=parts + ["Total gap"], y=vals + [total], measure=["relative"] * len(parts) + ["total"],
+fig = go.Figure(go.Waterfall(x=[p_.replace(" ", "<br>") for p_ in parts] + ["Total<br>gap"], y=vals + [total], measure=["relative"] * len(parts) + ["total"],
                              text=[f"{x:+.1f}" for x in vals] + [f"{total:.1f}"], textposition="outside", textfont=dict(size=13, color=INK),
                              increasing=dict(marker=dict(color=DOWN, line=dict(color=darker(DOWN), width=1))),
                              decreasing=dict(marker=dict(color=UP, line=dict(color=darker(UP), width=1))),
                              totals=dict(marker=dict(color=INK, line=dict(color="#061a33", width=1))),
                              connector=dict(line=dict(color=AXIS, width=1.2, dash="dot")), cliponaxis=False,
-                             hovertemplate="%{x}: %{y:+.1f} log points<extra></extra>"))
+                             hovertemplate="%{y:+.1f} log points<extra></extra>"))
 style(fig, 380, t=24)
 fig.update_xaxes(showgrid=False)
 fig.update_yaxes(title_text="Log points (×100)", zeroline=True, zerolinecolor=INK)
@@ -534,9 +541,13 @@ TXT["f_oax"] = (f"Why women's average log pay is lower than men's, 2020-21: red 
 # ---------------------------------------------------------------------------------------------------------------
 # page
 # ---------------------------------------------------------------------------------------------------------------
+SCROLL = {"f_sm", "f_age", "f_pubsm"}
+
+
 def card(fid, title, wide=False, extra=""):
+    plot = f'<div class="scrollx"><div id="{fid}"></div></div>' if fid in SCROLL else f'<div id="{fid}"></div>'
     return (f'<div class="card{" wide" if wide else ""}"><div class="ct">{title}</div><div class="cs">{TXT[fid]}</div>{extra}'
-            f'<div id="{fid}"></div></div>')
+            f'{plot}</div>')
 
 
 SECTIONS = [
@@ -585,7 +596,7 @@ PAGE = """<!DOCTYPE html>
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@4.1.1/plotly.min.js"></script>
 <style>
-:root { --ink:#14325C; --ink2:#2E4D78; --page:#F4F6FA; --card:#FFFFFF; --line:#DCE3EE; --grid:#E6EBF2; --accent:#0E3D7E;
+:root { --ink:#14325C; --ink2:#2E4D78; --page:#F3F5F9; --card:#FFFFFF; --line:#E1E7F0; --grid:#E6EBF2; --accent:#0E3D7E;
         --font:'Source Sans 3','Segoe UI',Arial,sans-serif; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--page); font-family:var(--font); color:var(--ink); }
@@ -593,29 +604,33 @@ a { color:var(--accent); }
 .top { position:sticky; top:0; z-index:20; background:var(--card); border-bottom:1px solid var(--line);
        display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 28px; flex-wrap:wrap; }
 .brand { display:flex; align-items:center; gap:12px; }
-.logo { width:30px; height:30px; border-radius:8px; background:linear-gradient(135deg,#257de0 0 50%,#b5179e 50% 100%); }
+.logo { width:30px; height:30px; border-radius:8px; background:linear-gradient(135deg,#2f6fd0 0 50%,#a3168f 50% 100%); }
 .tt { font-size:19px; font-weight:600; } .ts { font-size:13px; color:var(--ink2); }
 .tabs { display:flex; gap:4px; background:#EDF1F7; border-radius:10px; padding:4px; }
 .tabs a { text-decoration:none; color:var(--ink); font-size:14px; padding:7px 14px; border-radius:7px; }
 .tabs a.on { background:var(--card); box-shadow:0 1px 3px rgba(20,50,92,.15); font-weight:600; }
-main { max-width:1500px; margin:0 auto; padding:18px 28px 10px; }
-.hero { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:14px; }
-.stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; border-top:4px solid var(--c); }
+main { max-width:1500px; margin:0 auto; padding:22px 28px 14px; }
+.hero { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:18px; }
+.stat { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px 18px; border-top:4px solid var(--c);
+        box-shadow:0 1px 2px rgba(16,40,80,.04); }
 .stat .k { font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
 .stat .row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:4px 0 2px; }
 .stat .v { font-size:32px; font-weight:700; line-height:1.15; }
 .stat .d { font-size:14px; line-height:1.4; }
-section h2 { font-size:22px; margin:30px 0 0; } section .sub { font-size:14.5px; margin:2px 0 0; }
-.grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:12px; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px 8px; min-width:0; }
+section h2 { font-size:22px; font-weight:600; margin:40px 0 0; } section .sub { font-size:14.5px; margin:4px 0 0; }
+.grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin-top:14px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px 12px; min-width:0;
+        box-shadow:0 1px 2px rgba(16,40,80,.04), 0 2px 10px rgba(16,40,80,.04); }
+.card .js-plotly-plot { margin-top:14px; }
+.scrollx { overflow-x:auto; } .scrollx > .js-plotly-plot { min-width:980px; }
 .wide { grid-column:1 / -1; }
-.ct { font-size:17px; font-weight:400; } .cs { font-size:13.5px; color:var(--ink2); margin-top:2px; line-height:1.45; }
+.ct { font-size:17.5px; font-weight:400; letter-spacing:.005em; } .cs { font-size:13.5px; color:var(--ink2); margin-top:4px; line-height:1.5; }
 .waffle { display:flex; gap:22px; align-items:center; flex-wrap:wrap; padding:16px 4px 10px; }
 .waffle svg { max-width:100%; height:auto; }
 .wleg { display:flex; flex-direction:column; gap:7px; font-size:14px; }
 .wl { display:flex; align-items:center; gap:8px; } .wl b { min-width:22px; text-align:right; font-size:16px; }
 .sq { width:16px; height:16px; border-radius:4px; border:1px solid; display:inline-block; }
-.notes { font-size:13.5px; line-height:1.55; margin-top:16px; }
+.notes { font-size:13.5px; line-height:1.6; margin-top:28px; }
 .notes h3 { font-size:15px; margin:0 0 4px; }
 footer { max-width:1500px; margin:0 auto; padding:6px 28px 26px; font-size:13px; }
 @media (max-width:1150px) { .hero { grid-template-columns:repeat(2,minmax(0,1fr)); } .grid2 { grid-template-columns:1fr; } }
