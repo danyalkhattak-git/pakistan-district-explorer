@@ -183,9 +183,11 @@ for i, (w, c) in enumerate(((FIRST, C0), (LAST, C1))):
                              marker=dict(size=14, color=c, line=dict(color=darker(c, 0.55), width=1.5)),
                              hovertemplate="%{y}, " + WLAB[w] + ": %{x:.1f}%<extra></extra>"))
 for lab, a, b in rows:
-    fig.add_annotation(x=max(a, b), y=lab, text=f"{b:.0f}% ({b - a:+.0f})", showarrow=False, xanchor="left", xshift=12,
+    fig.add_annotation(x=1, xref="paper", y=lab, text=f"{b:.0f}% ({b - a:+.0f})", showarrow=False, xanchor="left", xshift=10,
                        font=dict(size=12.5, color=INK))
-style(fig, 470, l=130, r=90, legend=dict(orientation="h", x=0, y=1.08))
+fig.add_annotation(x=1, xref="paper", y=1.0, yref="paper", text=f"<b>{WLAB[LAST]}</b><br>(change)", showarrow=False, xanchor="left",
+                   yanchor="bottom", xshift=10, font=dict(size=12, color=INK), align="left")
+style(fig, 480, l=130, r=95, t=40, legend=dict(orientation="h", x=0, y=1.1))
 fig.update_yaxes(categoryorder="array", categoryarray=[r[0] for r in rows], showgrid=False)
 fig.update_xaxes(ticksuffix="%", rangemode="tozero", title_text="Women employed, % of women 15-64")
 FIGS["f_dumb"] = fig
@@ -234,7 +236,7 @@ TXT["f_edu"] = (f"The rate rose for {len(EDU) - len(fell)} of {len(EDU)} educati
 SM = [("epr", "Employment rate"), ("paid", "Paid employees"), ("cfw", "Unpaid family workers"), ("agri", "Work in agriculture"),
       ("prof", "Professional and technical jobs"), ("pub_nonag", "Public sector, of non-farm jobs"), ("ba_pop", "Bachelor's degree or higher"),
       ("pub_eduhealth", "Education and health, of public jobs")]
-fig = make_subplots(rows=2, cols=4, subplot_titles=[t for _, t in SM], horizontal_spacing=0.07, vertical_spacing=0.22)
+fig = make_subplots(rows=2, cols=4, subplot_titles=[t for _, t in SM], horizontal_spacing=0.09, vertical_spacing=0.22)
 for k, (ind, _) in enumerate(SM):
     r, c = k // 4 + 1, k % 4 + 1
     for sx, col in (("Women", WOMEN), ("Men", MEN)):
@@ -256,68 +258,12 @@ pm0, pm1 = get("paid", "Men")["value"].iloc[[0, -1]]
 TXT["f_sm"] = (f"Percent. Employment rate and degree: % of people aged 15-64; paid, unpaid, agriculture and professional: % of the employed. "
                f"Paid employees fell from {pw0:.0f}% to {pw1:.0f}% of employed women while rising from {pm0:.0f}% to {pm1:.0f}% of employed men.")
 
-def place_labels(xs, ys, names, ppu, char=7.3, h=17):
-    """choose a text position per point so labels do not overlap each other or the other dots (greedy, in pixels)"""
-    cand = {"middle right": (10, None, -h / 2), "middle left": (-10, "r", -h / 2), "top center": (0, "c", 9),
-            "bottom center": (0, "c", -9 - h), "top right": (6, None, 6), "bottom right": (6, None, -6 - h)}
-    pts = [(x * ppu, y * ppu) for x, y in zip(xs, ys)]
-    boxes, out = [], []
-    for (px, py), n in zip(pts, names):
-        w = char * len(n) + 4
-        best = "middle right"
-        for pos, (dx, anchor, dy) in cand.items():
-            x0 = px + dx - (w if anchor == "r" else w / 2 if anchor == "c" else 0)
-            b = (x0, py + dy, x0 + w, py + dy + h)
-            hit = any(not (b[2] < c[0] or b[0] > c[2] or b[3] < c[1] or b[1] > c[3]) for c in boxes)
-            hit = hit or any(b[0] - 8 < qx < b[2] + 8 and b[1] - 8 < qy < b[3] + 8 for qx, qy in pts if (qx, qy) != (px, py))
-            if not hit:
-                best = pos
-                boxes.append(b)
-                break
-        else:
-            boxes.append((px, py, px, py))
-        out.append(best)
-    return out
-
-
-# then and now: first round (across) against latest round (up), with a 45-degree line
+# the ten indicators compared below
 THEN = [("epr", "Women", "Women's employment rate"), ("epr", "Men", "Men's employment rate"),
         ("paid", "Women", "Paid employees, % of employed women"), ("cfw", "Women", "Unpaid family workers, % of employed women"),
         ("agri", "Women", "Agriculture, % of employed women"), ("prof", "Women", "Professional and technical jobs, % of employed women"),
         ("pub_nonag", "Women", "Public sector, % of women's non-farm jobs"), ("ba_pop", "Women", "Women with a bachelor's degree or higher"),
         ("fem_pub", "All", "Women's share of public-sector employees"), ("fem_emp", "All", "Women's share of all employment")]
-fig = go.Figure()
-hi_ = []
-for k, (ind, sx, lab) in enumerate(THEN):
-    xs, ys, names, cols = [], [], [], []
-    for p in [0, 2, 3, 1, 4]:
-        a, b = v(ind, FIRST, sex=sx, prov=p), v(ind, LAST, sex=sx, prov=p)
-        if np.isfinite(a) and np.isfinite(b):
-            xs.append(a); ys.append(b); names.append(PSHORT[PROV[p]]); cols.append(PCOL[PROV[p]])
-    hi_.append(max(xs + ys) * 1.12)
-    tpos = place_labels(xs, ys, names, (520 - 60 - 46) / hi_[-1])
-    fig.add_trace(go.Scatter(x=xs, y=ys, mode="markers+text", text=names, textposition=tpos, textfont=dict(size=13, color=INK),
-                             marker=dict(size=[17 if n == "Pakistan" else 14 for n in names], color=cols, line=dict(color=[darker(c, 0.5) for c in cols], width=1.5)),
-                             visible=k == 0, name=lab, hovertemplate=f"%{{text}}<br>{WLAB[FIRST]}: %{{x:.1f}}%<br>{WLAB[LAST]}: %{{y:.1f}}%<extra></extra>"))
-fig.add_trace(go.Scatter(x=[0, 100], y=[0, 100], mode="lines", line=dict(color=INK, width=1.4, dash="dash"), hoverinfo="skip", showlegend=False))
-style(fig, 520, l=60, r=30, t=60)
-fig.update_xaxes(range=[0, hi_[0]], ticksuffix="%", title_text=f"{WLAB[FIRST]}", constrain="domain")
-fig.update_yaxes(range=[0, hi_[0]], ticksuffix="%", title_text=f"{WLAB[LAST]}", scaleanchor="x", scaleratio=1)
-fig.add_annotation(x=0.02, y=0.98, xref="paper", yref="paper", text="Above the line: higher in " + WLAB[LAST], showarrow=False, xanchor="left",
-                   yanchor="top", font=dict(size=12.5, color=INK2))
-fig.add_annotation(x=0.98, y=0.02, xref="paper", yref="paper", text="Below the line: lower", showarrow=False, xanchor="right", yanchor="bottom",
-                   font=dict(size=12.5, color=INK2))
-n = len(THEN)
-fig.update_layout(updatemenus=[dict(type="dropdown", x=0, xanchor="left", y=1.13, yanchor="top", active=0, bgcolor="#fff", bordercolor=AXIS,
-                                    font=dict(color=INK, size=13.5),
-                                    buttons=[dict(label=lab, method="update", args=[{"visible": [j == k for j in range(n)] + [True]},
-                                                                                     {"xaxis.range": [0, hi_[k]], "yaxis.range": [0, hi_[k]]}])
-                                             for k, (_, _, lab) in enumerate(THEN)])])
-FIGS["f_then"] = fig
-up = sum(v("epr", LAST, sex="Women", prov=p) > v("epr", FIRST, sex="Women", prov=p) for p in [1, 2, 3, 4])
-TXT["f_then"] = (f"Each dot is Pakistan or a province: its {WLAB[FIRST]} value across, its {WLAB[LAST]} value up; the dashed line marks no change. "
-                 f"Pick an indicator from the menu. For women's employment, {up} of 4 provinces sit above the line.")
-
 # change in points, Pakistan, the same ten indicators
 SHORT = {"Women's employment rate": "Women's employment rate", "Men's employment rate": "Men's employment rate",
          "Paid employees, % of employed women": "Paid employees (women)", "Unpaid family workers, % of employed women": "Unpaid family workers (women)",
@@ -602,15 +548,14 @@ SECTIONS = [
     ]),
     ("Change across time", f"How the other indicators moved between {WLAB[FIRST]} and {WLAB[LAST]}", [
         card("f_sm", f"Women and men, {WLAB[FIRST]} to {WLAB[LAST]}", wide=True),
-        card("f_then", f"Then and now: {WLAB[FIRST]} against {WLAB[LAST]}"),
         card("f_chg", "Change for women in Pakistan, ten indicators"),
+        card("f_dun", "Industry segregation between women and men"),
     ]),
     ("Type of work", "What kind of work women do", [
         card("f_jobs", "Employed women by type of work"),
         f'<div class="card"><div class="ct">Of every 100 employed women, {WLAB[LAST]}</div><div class="cs">Each square is one in 100 employed women, '
         f'coloured by type of work.</div><div class="waffle">{WAFFLE}<div class="wleg">{WAFFLE_LEG}</div></div></div>',
-        card("f_ind", "Women's share of each industry's workers: change"),
-        card("f_dun", "Industry segregation between women and men"),
+        card("f_ind", "Women's share of each industry's workers: change", wide=True),
     ]),
     ("Public sector", "Women in public employment", [
         card("f_pubsm", "Women's share of public-sector employees, by province", wide=True),
