@@ -191,7 +191,7 @@ def build_view():
     end_labels(fig, labs, (420 - 14 - 46) / ytop, gap=23)
     for a_, b_ in ((2015.4, 2017.6), (2021.4, 2024.6)):
         fig.add_vrect(x0=a_, x1=b_, fillcolor="#EEF2F8", line_width=0, layer="below")
-        fig.add_annotation(x=(a_ + b_) / 2, y=1, yref="paper", text="no round<br>in the data", showarrow=False, yanchor="top",
+        fig.add_annotation(x=(a_ + b_) / 2, y=1, yref="paper", text="no round<br>in the data", showarrow=False, yanchor="top", name="mhide",
                            font=dict(size=11.5, color=INK2))
     FIGS["f_epr"] = fig
     last = {PROV[p]: v("epr", LAST, sex="Women", prov=p) for p in [1, 2, 3, 4]}
@@ -492,7 +492,7 @@ def build_view():
         s2 = s.dropna(subset=["value"])
         if len(s2):
             fig.add_annotation(x=s2["year"].iloc[-1], y=s2["value"].iloc[-1], text=f"{s2['value'].iloc[-1]:.0f}%", showarrow=False, yshift=14,
-                               font=dict(size=13, color=INK), row=1, col=k)
+                               font=dict(size=13, color=INK), row=1, col=k, name="mhide")
     style(fig, 330, t=36)
     fig.update_xaxes(tickvals=[2002, 2025], ticktext=["2001-02", "2024-25"], range=[1996, 2028.5], showgrid=False, tickfont=dict(size=12, color=INK))
     fig.update_yaxes(range=[0, max(T[(T.indicator == "fem_pub") & (T.area == "all")]["value"]) * 1.15], ticksuffix="%")
@@ -917,7 +917,27 @@ section h2 { font-size:22px; font-weight:600; margin:40px 0 0; } section .sub { 
 footer { max-width:1500px; margin:0 auto; padding:6px 28px 26px; font-size:13px; }
 @media (max-width:1150px) { .hero { grid-template-columns:repeat(2,minmax(0,1fr)); } .grid2 { grid-template-columns:1fr; } }
 @media (max-width:640px) { .hero { grid-template-columns:1fr; } }
+@media (max-width:700px) {
+  .top { position:static; padding:10px 14px; gap:10px; }
+  .tt { font-size:16.5px; } .ts { font-size:12px; }
+  .tabs { width:100%; } .tabs a { flex:1; text-align:center; padding:7px 6px; font-size:13.5px; }
+  main { padding:12px 10px 10px; }
+  .hero { gap:10px; } .stat { padding:12px 14px 14px; } .stat .v { font-size:28px; }
+  .controls { gap:10px; padding:10px 12px; margin:12px 0; position:static; }
+  .ctl { width:100%; flex-wrap:wrap; }
+  select#ind { min-width:0; width:100%; }
+  .ctl input[type=search] { flex:1; min-width:0; }
+  .seg { overflow-x:auto; max-width:100%; } .seg button { white-space:nowrap; padding:7px 10px; }
+  .grid-top, .grid2 { gap:12px; } .grid2 { margin-top:12px; }
+  .card { padding:14px 12px 10px; border-radius:12px; }
+  .ct { font-size:16px; } .cs { font-size:13px; }
+  .pick select { max-width:100%; }
+  .scrollx > .js-plotly-plot { min-width:0; }
+  .showing { font-size:12.5px; }
+}
+
 </style>
+<script data-goatcounter="https://danyalkhattak.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head>
 <body>
 <header class="top">
@@ -961,6 +981,112 @@ footer { max-width:1500px; margin:0 auto; padding:6px 28px 26px; font-size:13px;
 const VIEWS = __VIEWS__;
 const CFG = {displaylogo: false, responsive: true, modeBarButtonsToRemove: ["lasso2d", "select2d", "zoom2d", "pan2d", "autoScale2d", "zoomIn2d", "zoomOut2d"],
              toImageButtonOptions: {format: "svg", filename: "pakistan_women_work_trends"}};
+// ---------------------------------------------------------------------------
+// phones: the same figures, re-laid out for a narrow screen
+// ---------------------------------------------------------------------------
+const NARROW = () => window.innerWidth < 700;
+function mobilize(fig) {
+  if (!NARROW()) return fig;
+  const L = JSON.parse(JSON.stringify(fig.layout)), W = Math.min(window.innerWidth, 700) - 26;
+  const xs = Object.keys(L).filter(k => /^xaxis\d*$/.test(k)), ys = Object.keys(L).filter(k => /^yaxis\d*$/.test(k));
+  L.margin = Object.assign({l: 56, r: 20, t: 14, b: 46}, L.margin || {});
+  L.font = Object.assign({}, L.font || {}, {size: 12});
+  // legend under the plot, with room made for it
+  let legRows = 0, dt = 0;
+  const shown = fig.data.filter(t => t.showlegend !== false && t.name && t.visible !== false && !["choropleth", "heatmap"].includes(t.type));
+  if (L.showlegend !== false && shown.length > 1) {
+    const uniq = [...new Set(shown.map(t => String(t.legendgroup || t.name) + "|" + String(t.name)))].map(s => s.split("|")[1]);
+    let x = 0; legRows = 1;
+    uniq.map(s => 44 + 6.3 * s.replace(/<[^>]+>/g, "").length).forEach(wd => { if (x + wd > W && x > 0) { legRows++; x = 0; } x += wd; });
+    const wasTop = !L.legend || L.legend.y === undefined || L.legend.y >= 0.9;
+    L.legend = Object.assign({}, L.legend || {}, {orientation: "h", xref: "container", yref: "container", x: 0, xanchor: "left", y: 0.004, yanchor: "bottom",
+                                                  font: {size: 12, color: (L.legend && L.legend.font && L.legend.font.color) || "#14325C"}});
+    if (L.legend.entrywidthmode === "fraction") { L.legend.entrywidth = 1; legRows = uniq.length; }
+    L.margin.b += legRows * 21 + 6;
+    const topNotes = (L.annotations || []).some(a => a.yref === "paper" && a.y >= 0.99) || (L.updatemenus || []).length;
+    if (wasTop) { const t0 = L.margin.t; L.margin.t = topNotes ? Math.max(58, t0 - 50) : 16; dt = t0 - L.margin.t; }
+  }
+  // small multiples with their own y axes: two panels per row instead of one long row
+  let reflowed = false;
+  if (xs.length >= 3 && ys.length === xs.length && !L.geo) {
+    const pan = xs.map(k => ({k, yk: "yaxis" + k.slice(5), x: (L[k].domain || [0, 1]).slice(), y: (L["yaxis" + k.slice(5)].domain || [0, 1]).slice()}))
+      .sort((a, b) => (b.y[1] - a.y[1]) || (a.x[0] - b.x[0]));
+    const lines = Math.max(1, ...(L.annotations || []).filter(a => a.xref === "paper" && a.yref === "paper").map(a => (String(a.text).match(/<br>/g) || []).length + 1));
+    const cols = W < 480 && pan.length <= 4 ? 1 : 2, rows = Math.ceil(pan.length / cols), hg = cols === 2 && W < 480 ? 0.24 : 0.16, panelH = 190, gapPx = 44 + 17 * lines;
+    const H = rows * panelH + (rows - 1) * gapPx + L.margin.t + L.margin.b, plotH = H - L.margin.t - L.margin.b;
+    const vg = gapPx / plotH, h = (1 - vg * (rows - 1)) / rows, w = (1 - hg) / cols, anns = L.annotations || [];
+    pan.forEach((p, i) => {
+      const c = i % cols, r = Math.floor(i / cols), nx = [c * (w + hg), c * (w + hg) + w], ny = [1 - r * (h + vg) - h, 1 - r * (h + vg)];
+      anns.forEach(a => {
+        if (a.xref === "paper" && a.yref === "paper" && !a._moved && a.x >= p.x[0] - 0.02 && a.x <= p.x[1] + 0.02 && Math.abs(a.y - p.y[1]) < 0.03) {
+          a.x = nx[0] + (a.x - p.x[0]) / ((p.x[1] - p.x[0]) || 1) * (nx[1] - nx[0]); a.y = ny[1]; a.yshift = (a.yshift || 0) + 7; a._moved = true;
+        }
+      });
+      L[p.k].domain = nx; L[p.yk].domain = ny;
+      if (r < rows - 1 && L[p.k].title) L[p.k].title = {text: ""};
+      if (cols === 2 && W < 480) {                                     // two narrow columns: fewer, shorter ticks
+        const ax = L[p.k], tr = fig.data.find(t => (t.xaxis || "x") === "x" + p.k.slice(5));
+        if (Array.isArray(ax.ticktext)) ax.ticktext = ax.ticktext.map(s => String(s).replace(/^20(\d\d)-(\d\d)$/, "$1-$2"));
+        else if (!ax.tickvals && tr && tr.x && typeof tr.x[0] === "string") {
+          const cats = [...new Set(tr.x.filter(v => v !== null))];
+          ax.tickmode = "array"; ax.tickvals = cats.filter((_, i) => i % 2 === 0); ax.range = [-0.6, cats.length - 0.4];
+        }
+        ax._tilt = true;
+      }
+    });
+    anns.forEach(a => delete a._moved);
+    L.height = H; reflowed = true;
+  }
+  if (!reflowed && legRows) L.height = (L.height || 400) - dt + legRows * 21 + 6;
+  // ticks, axis titles and fonts
+  xs.concat(ys).forEach(k => {
+    const ax = L[k];
+    ax.tickfont = Object.assign({}, ax.tickfont || {}, {size: 11});
+    if (k[0] === "x" && Array.isArray(ax.tickvals) && ax.tickvals.length > 4 && ax.tickvals.every(v => typeof v === "number")) {
+      const v = ax.tickvals, span = (ax.range ? ax.range[1] - ax.range[0] : v[v.length - 1] - v[0]) || 1, keep = v.map(() => false);
+      const dom = ax.domain || [0, 1], pw = (W - L.margin.l - L.margin.r) * (dom[1] - dom[0]), gap = span * 80 / Math.max(pw, 80);
+      let last = -Infinity, lastI = -1;
+      v.forEach((x, i) => { if (x - last >= gap) { keep[i] = true; last = x; lastI = i; } });
+      if (!keep[v.length - 1]) { if (v[v.length - 1] - v[lastI] < gap) keep[lastI] = false; keep[v.length - 1] = true; }
+      ax.tickvals = v.filter((_, i) => keep[i]); if (Array.isArray(ax.ticktext)) ax.ticktext = ax.ticktext.filter((_, i) => keep[i]);
+    } else if (k[0] === "x" && Array.isArray(ax.tickvals) && ax.tickvals.length > 4) {
+      const n = ax.tickvals.length, step = Math.ceil((n - 1) / 3);
+      const keep = ax.tickvals.map((_, i) => i % step === 0 || i === n - 1), lastKept = Math.floor((n - 1) / step) * step;
+      if (lastKept !== n - 1 && n - 1 - lastKept < step / 2) keep[lastKept] = false;
+      ax.tickvals = ax.tickvals.filter((_, i) => keep[i]); if (Array.isArray(ax.ticktext)) ax.ticktext = ax.ticktext.filter((_, i) => keep[i]);
+    } else if (k[0] === "x" && !ax.tickvals && ax.dtick === undefined) ax.nticks = 5;
+    if (k[0] === "x") ax.tickangle = 0;
+    if (ax._tilt) { ax.tickfont.size = 10; delete ax._tilt; }
+    const t = ax.title && (typeof ax.title === "string" ? ax.title : ax.title.text);
+    if (t) {
+      ax.title = typeof ax.title === "string" ? {text: t} : ax.title;
+      ax.title.font = Object.assign({}, ax.title.font || {}, {size: 11.5});
+      if (t.length > 28 && !t.includes("<br>")) { const m = t.lastIndexOf(" ", Math.ceil(t.length / 2) + 3); if (m > 0) ax.title.text = t.slice(0, m) + "<br>" + t.slice(m + 1); }
+    }
+  });
+  // annotations: smaller, and optional ones dropped
+  (L.annotations || []).forEach(a => {
+    a.font = Object.assign({}, a.font || {}, {size: Math.min((a.font && a.font.size) || 12, 11.5)});
+    if (a.name === "mhide") a.visible = false;
+  });
+  // button rows become a menu
+  (L.updatemenus || []).forEach(u => { if (u.type === "buttons" && (u.buttons || []).length > 2) Object.assign(u, {type: "dropdown", direction: "down", x: 0, xanchor: "left"}); });
+  // heatmaps: no colour bar when the cells carry their values; no cell text when the cells are narrow
+  const data = fig.data.map(t => {
+    if (t.type !== "heatmap") return t;
+    const c = Object.assign({}, t), ncol = (t.x || []).length || (t.z && t.z[0] ? t.z[0].length : 0);
+    if (ncol > 7) c.texttemplate = ""; else { c.showscale = false; c.textfont = Object.assign({}, t.textfont || {}, {size: 11}); }
+    return c;
+  });
+  if (fig.data.some(t => t.type === "bar" && t.orientation === "h" && t.textposition === "outside") && L.xaxis && Array.isArray(L.xaxis.range)) {
+    const [a, b] = L.xaxis.range, sp = b - a;
+    L.xaxis.range = [a < 0 ? a - 0.28 * sp : a, b + 0.2 * sp];
+  }
+  if (L.geo) L.height = Math.min(L.height || 600, Math.round(W * 1.05) + 70);
+  L.margin.l = Math.min(L.margin.l, 110); L.margin.r = Math.min(L.margin.r, 70);
+  return {data, layout: L, frames: fig.frames};
+}
+
 const st = {p: "0", a: "all"};
 const PN = {"0": "Pakistan", "2": "Punjab", "3": "Sindh", "1": "Khyber Pakhtunkhwa", "4": "Balochistan"};
 const AN = {"all": "urban and rural areas", "1": "urban areas", "0": "rural areas"};
@@ -970,13 +1096,17 @@ function show() {
   document.getElementById("waffle").innerHTML = V.waffle;
   for (const [id, t] of Object.entries(V.txt)) { const e = document.getElementById("cs_" + id); if (e) e.textContent = t; }
   for (const [id, f] of Object.entries(V.figs))
-    Plotly.react(id, f.data, f.layout, Object.assign({}, CFG, {toImageButtonOptions: {format: "svg", filename: id + "_" + PN[st.p].replace(/ /g, "_")}}));
+  { const m = mobilize(f);
+    Plotly.react(id, m.data, m.layout, Object.assign({}, CFG, {toImageButtonOptions: {format: "svg", filename: id + "_" + PN[st.p].replace(/ /g, "_")}},
+                                                     NARROW() ? {displayModeBar: false} : {})); }
   document.querySelectorAll("#tprov button").forEach(b => b.classList.toggle("on", b.dataset.p === st.p));
   document.querySelectorAll("#tarea button").forEach(b => b.classList.toggle("on", b.dataset.a === st.a));
   document.getElementById("showing").textContent = `Showing ${PN[st.p]}, ${AN[st.a]}. Estimates from fewer than 50 survey cases are left out.`;
 }
 document.getElementById("tprov").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { st.p = b.dataset.p; show(); } });
 document.getElementById("tarea").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { st.a = b.dataset.a; show(); } });
+let wasNarrow = NARROW();
+window.addEventListener("resize", () => { if (NARROW() !== wasNarrow) { wasNarrow = NARROW(); show(); } });
 (document.fonts ? document.fonts.ready : Promise.resolve()).then(show);   // draw once the web font is in, so labels are measured in it
 </script>
 </body>
