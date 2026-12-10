@@ -12,11 +12,11 @@ Two linked dashboards built from the Pakistan Bureau of Statistics **Labour Forc
 Women's employment, unpaid farm work, public-sector jobs and education across **131 districts**, from LFS 2020-21 (the first LFS round representative at district level).
 
 - Choose an indicator and a province; click any district on the map, a chart or the table for its profile.
-- Panels: district map; district profile against its province and Pakistan; all districts ranked; spread within provinces (box plots); any two indicators against each other, coloured by province; women and men by province (barbell); type of work; employment by age; sortable table with CSV download.
+- Panels: district map; district profile against its province and Pakistan; all districts ranked; spread within provinces (box plots); any two indicators against each other, coloured by province; women against men in every district, against a 45-degree parity line; women and men by province (barbell); type of work; employment by age; sortable table with CSV download.
 
 ## Trends, 2001-02 to 2024-25
 
-Nineteen charts on participation, change across time, type of work, the public sector and pay, from 13 pooled and harmonised LFS rounds: line, dumbbell, grouped bars, heatmap, small multiples of women and men, a "then and now" scatter against a 45-degree line, diverging bars, 100% stacked area, waffle, area, 100% stacked bars, back-to-back bars, confidence ribbon, box plots, grouped columns, forest plot and waterfall.
+Eighteen charts on participation, change across time, type of work, the public sector and pay, from 13 pooled and harmonised LFS rounds: line, dumbbell, grouped bars, heatmap, small multiples of women and men, change bars, 100% stacked area, waffle, diverging bars, area, 100% stacked bars, back-to-back bars, confidence ribbon, box plots, grouped columns, forest plot and waterfall.
 
 ![Trends dashboard](screenshot_trends.png)
 
